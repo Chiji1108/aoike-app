@@ -4,10 +4,10 @@ import { parseDate } from "../period"
 import { WEEKLY_COLUMNS, WEEKLY_DATE_COLUMNS, isUpdated, type WeeklyRow } from "./weekly"
 
 /**
- * SHARP への週次の案件表の Excel。「全件」と「今週の変更」（前回から足した・変わった行だけ）の2シート。
+ * SHARP への週次の案件表の Excel。「全件」（進んでいる案件）と「前回からの変更」（前回から足した・変わった行だけ）の2シート。
  * どちらのシートでも、足した行は薄い青、前回から変わったセルは黄色にする。ExcelJS はブラウザだけで読み込む
  */
-const WIDTHS = [14, 14, 16, 16, 11, 11, 11, 30, 11, 16, 11, 16, 12, 11]
+const WIDTHS = [14, 16, 11, 14, 16, 11, 11, 11, 16, 14, 16, 11, 11, 30, 24]
 const ADDED = "FFDDEBF7"
 const CHANGED = "FFFFF2CC"
 
@@ -42,7 +42,7 @@ export async function weeklyXlsx(rows: WeeklyRow[]): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook()
   wb.creator = OFFICE_NAME
   addSheet(wb, "全件", rows)
-  addSheet(wb, "今週の変更", rows.filter(isUpdated))
+  addSheet(wb, "前回からの変更", rows.filter(isUpdated))
   return new Uint8Array(await wb.xlsx.writeBuffer())
 }
 

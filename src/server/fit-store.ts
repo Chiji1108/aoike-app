@@ -9,7 +9,7 @@ import { acceptedOnOf, bookYearOf } from "@/lib/fit/procedure"
 import { feeFor, withDefaults, type FitSettings } from "@/lib/fit/settings"
 import { APPROVAL_KINDS, type ProcedureKind } from "@/lib/fit/types"
 import { groupBy } from "@/lib/group-by"
-import type { WeeklySource, WeeklyValues } from "@/lib/fit/weekly"
+import { weeklyTargets, type WeeklySource, type WeeklyValues } from "@/lib/fit/weekly"
 
 /**
  * FIT 申請の案件・手続・不備・週次の案件表の記録の読み書き（D1）。サーバー関数から呼ぶ。
@@ -183,7 +183,7 @@ export async function saveSettings(db: Db, value: FitSettings) {
 export type ProcedureListRow = FitProcedure & {
   case: Pick<FitCase, "id" | "commonId" | "name" | "kana" | "builder" | "siteAddressKind" | "address">
   /** まだ済んでいない不備・補正 */
-  openDefects: Pick<FitDefect, "kind" | "content" | "dueOn">[]
+  openDefects: Pick<FitDefect, "kind" | "content" | "dueOn" | "requestedTo">[]
 }
 
 /** 手続を事件簿の番号の順に（案件の項目と、済んでいない不備をつけて） */
@@ -195,7 +195,7 @@ export async function listProcedures(db: Db): Promise<ProcedureListRow[]> {
       .innerJoin(fitCases, eq(fitCases.id, fitProcedures.caseId))
       .orderBy(asc(fitProcedures.bookYear), asc(fitProcedures.seq)),
     db
-      .select({ procedureId: fitDefects.procedureId, kind: fitDefects.kind, content: fitDefects.content, dueOn: fitDefects.dueOn })
+      .select({ procedureId: fitDefects.procedureId, kind: fitDefects.kind, content: fitDefects.content, dueOn: fitDefects.dueOn, requestedTo: fitDefects.requestedTo })
       .from(fitDefects)
       .where(isNull(fitDefects.resolvedOn))
       .orderBy(asc(fitDefects.createdAt)),
@@ -230,29 +230,38 @@ export async function getCasePage(db: Db, id: string) {
 // ---- 週次の案件表 ----
 
 export function weeklySources(rows: ProcedureListRow[]): WeeklySource[] {
-  return rows.map((r) => ({ ...r, openDefects: r.openDefects.map((d) => d.content) }))
+  return rows.map((r) => ({ ...r, openDefects: r.openDefects.map(({ kind, content, requestedTo }) => ({ kind, content, requestedTo })) }))
 }
 
 export type WeeklyReportMeta = { id: string; createdAt: number; count: number }
 
-const toMeta = (r: typeof fitWeeklyReports.$inferSelect): WeeklyReportMeta => ({ id: r.id, createdAt: r.createdAt.getTime(), count: Object.keys(r.rows).length })
+type WeeklyRecord = Record<string, WeeklyValues>
 
-/** 出した記録（新しい順） */
+/** 記録には終わって外した行も残す（あとで直したら印を付けて載せ直すため）。件数は案件表に載せた行の数 */
+const shownCount = (rows: WeeklyRecord, previous: WeeklyRecord | null) =>
+  weeklyTargets(
+    Object.entries(rows).map(([id, values]) => ({ id, values })),
+    previous,
+  ).length
+
+const toMeta = (r: typeof fitWeeklyReports.$inferSelect, previous: WeeklyRecord | null): WeeklyReportMeta => ({ id: r.id, createdAt: r.createdAt.getTime(), count: shownCount(r.rows, previous) })
+
+/** 出した記録（新しい順）。件数は1つ前の記録と比べて決めるので、古い順に見ていく */
 export async function listWeeklyReports(db: Db): Promise<WeeklyReportMeta[]> {
-  const rows = await db.select().from(fitWeeklyReports).orderBy(desc(fitWeeklyReports.createdAt))
-  return rows.map(toMeta)
+  const rows = await db.select().from(fitWeeklyReports).orderBy(asc(fitWeeklyReports.createdAt))
+  return rows.map((r, i) => toMeta(r, rows[i - 1]?.rows ?? null)).reverse()
 }
 
 /** いちばん新しい記録の行（まだ出していなければ null） */
-export async function latestWeeklyRows(db: Db): Promise<Record<string, WeeklyValues> | null> {
+export async function latestWeeklyRows(db: Db): Promise<WeeklyRecord | null> {
   const [row] = await db.select({ rows: fitWeeklyReports.rows }).from(fitWeeklyReports).orderBy(desc(fitWeeklyReports.createdAt)).limit(1)
   return row?.rows ?? null
 }
 
-/** 出した案件表を記録する */
-export async function saveWeeklyReport(db: Db, rows: Record<string, WeeklyValues>): Promise<WeeklyReportMeta> {
+/** 出した案件表を記録する（rows は外した行も含めた今のすべての行、previous はそのとき比べた記録） */
+export async function saveWeeklyReport(db: Db, rows: WeeklyRecord, previous: WeeklyRecord | null): Promise<WeeklyReportMeta> {
   const [row] = await db.insert(fitWeeklyReports).values({ rows }).returning()
-  return toMeta(row!)
+  return toMeta(row!, previous)
 }
 
 /** 前に出した案件表を、そのとき比べた1つ前の記録と一緒に（出し直す用） */
@@ -265,7 +274,8 @@ export async function getWeeklyReport(db: Db, id: string) {
     .where(lt(fitWeeklyReports.createdAt, report.createdAt))
     .orderBy(desc(fitWeeklyReports.createdAt))
     .limit(1)
-  return { meta: toMeta(report), rows: report.rows, previous: previous?.rows ?? null }
+  const before = previous?.rows ?? null
+  return { meta: toMeta(report, before), rows: report.rows, previous: before }
 }
 
 // ---- 書類 ----

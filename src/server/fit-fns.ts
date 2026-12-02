@@ -5,7 +5,7 @@ import { getFitDb } from "@/db"
 import { CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "@/lib/fit/types"
 import { EQUIPMENT_KINDS, MANUAL_CHECKS } from "@/lib/fit/checks"
 import { settingsSchema } from "@/lib/fit/settings"
-import { compareWeekly, weeklyValues } from "@/lib/fit/weekly"
+import { compareWeekly, weeklyTargets, weeklyValues } from "@/lib/fit/weekly"
 import { todayIso } from "@/lib/period"
 import { authMiddleware } from "./middleware"
 import * as store from "./fit-store"
@@ -172,11 +172,11 @@ export const deleteDefectFn = createServerFn({ method: "POST" })
 
 // ---- 週次の案件表 ----
 
-/** 今の手続を案件表の行にし、いちばん新しい記録と比べる */
+/** 今の手続を案件表の行にし、いちばん新しい記録と比べる。all は記録に残す全部の行、rows は案件表に載せる行（終わって前回伝えたものは外す） */
 async function currentWeekly(db: store.Db) {
-  const [rows, previous] = await Promise.all([store.listProcedures(db), store.latestWeeklyRows(db)])
-  const current = store.weeklySources(rows).map((s) => ({ id: s.id, values: weeklyValues(s) }))
-  return { current, previous, rows: compareWeekly(current, previous) }
+  const [procedures, previous] = await Promise.all([store.listProcedures(db), store.latestWeeklyRows(db)])
+  const all = store.weeklySources(procedures).map((s) => ({ id: s.id, values: weeklyValues(s) }))
+  return { all, previous, rows: compareWeekly(weeklyTargets(all, previous), previous) }
 }
 
 /** 出す前の確認（前回から変わった行）と、出した記録 */
@@ -193,8 +193,12 @@ export const exportWeeklyFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async () => {
     const db = getFitDb()
-    const { current, rows } = await currentWeekly(db)
-    const meta = await store.saveWeeklyReport(db, Object.fromEntries(current.map((r) => [r.id, r.values])))
+    const { all, previous, rows } = await currentWeekly(db)
+    const meta = await store.saveWeeklyReport(
+      db,
+      Object.fromEntries(all.map((r) => [r.id, r.values])),
+      previous,
+    )
     return { meta, rows }
   })
 
@@ -205,8 +209,8 @@ export const getWeeklyReportFn = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const report = await store.getWeeklyReport(getFitDb(), data.id)
     if (!report) return null
-    const current = Object.entries(report.rows).map(([id, values]) => ({ id, values }))
-    return { meta: report.meta, rows: compareWeekly(current, report.previous) }
+    const all = Object.entries(report.rows).map(([id, values]) => ({ id, values }))
+    return { meta: report.meta, rows: compareWeekly(weeklyTargets(all, report.previous), report.previous) }
   })
 
 // ---- 書類のゴミ箱 ----

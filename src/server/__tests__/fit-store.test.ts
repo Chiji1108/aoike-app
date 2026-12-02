@@ -136,7 +136,7 @@ describe("FIT の案件・手続", () => {
     await addDefect(db, procedureId, { kind: "after", content: "割付図", receivedOn: "2026-11-12", dueOn: "2026-11-25", requestedTo: "builder", resolvedOn: null })
     await updateDefect(db, d1.id, { resolvedOn: "2026-11-05" })
     const [row] = await listProcedures(db)
-    expect(row!.openDefects).toEqual([{ kind: "after", content: "割付図", dueOn: "2026-11-25" }])
+    expect(row!.openDefects).toEqual([{ kind: "after", content: "割付図", dueOn: "2026-11-25", requestedTo: "builder" }])
     const page = await getCasePage(db, caseId)
     expect(page!.defects.map((d) => d.content)).toEqual(["委任状", "割付図"])
     expect(await getCasePage(db, "nope")).toBeUndefined()
@@ -162,9 +162,9 @@ describe("週次の案件表の記録", () => {
   test("いちばん新しい記録と比べ、出し直すときはその1つ前の記録と比べる", async () => {
     const { db } = migratedFitDb()
     expect(await latestWeeklyRows(db)).toBeNull()
-    const first = await saveWeeklyReport(db, { p1: ["a"] })
+    const first = await saveWeeklyReport(db, { p1: ["a"] }, null)
     await new Promise((r) => setTimeout(r, 5))
-    const second = await saveWeeklyReport(db, { p1: ["b"], p2: ["c"] })
+    const second = await saveWeeklyReport(db, { p1: ["b"], p2: ["c"] }, { p1: ["a"] })
     expect(await latestWeeklyRows(db)).toEqual({ p1: ["b"], p2: ["c"] })
     expect((await listWeeklyReports(db)).map((r) => [r.id, r.count])).toEqual([
       [second.id, 2],
