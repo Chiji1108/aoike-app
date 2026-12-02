@@ -123,7 +123,6 @@ const source = (over: Partial<WeeklySource> = {}): WeeklySource => ({
   facilityId: "",
   completedOn: null,
   onHold: false,
-  holdReason: "",
   closeReason: null,
   case: { commonId: "CP00000001", name: "見本 太郎", builder: "見本住建" },
   openDefects: [],
@@ -156,10 +155,10 @@ describe("週次の案件表", () => {
   })
 
   test("現在状況は、終わった・保留・不備や補正のときだけ", () => {
-    const base = { onHold: false, holdReason: "", closeReason: null, openDefects: [] }
+    const base = { onHold: false, closeReason: null, openDefects: [] }
     expect(weeklyStatus(base)).toBeNull()
     expect(weeklyStatus({ ...base, closeReason: "cancelled" })).toBe("中止")
-    expect(weeklyStatus({ ...base, onHold: true, holdReason: "ご家族と相談中" })).toBe("保留（ご家族と相談中）")
+    // 保留の理由は事務所の中のメモなので出さない
     expect(weeklyStatus({ ...base, onHold: true })).toBe("保留")
     expect(
       weeklyStatus({
@@ -174,19 +173,21 @@ describe("週次の案件表", () => {
     expect(weeklyStatus({ ...base, openDefects: [{ kind: "after", content: "b", requestedTo: null }] })).toBe("補正対応中")
   })
 
-  test("終わった手続は、前回まだ終わっていなかった回だけ載せる", () => {
+  test("終わった手続は、終わった回と、そのあと直した回だけ載せる", () => {
     const going = weeklyValues(source({ appliedOn: "2026-11-10" }))
-    const done = weeklyValues(source({ appliedOn: "2026-11-10", approvedOn: "2026-12-01", completedOn: "2026-12-03" }))
+    const done = weeklyValues(source({ appliedOn: "2026-11-10", approvedOn: "2026-12-01", facilityId: "F-1", completedOn: "2026-12-03" }))
+    const fixed = weeklyValues(source({ appliedOn: "2026-11-10", approvedOn: "2026-12-01", facilityId: "F-2", completedOn: "2026-12-03" }))
     const cancelled = weeklyValues(source({ closeReason: "cancelled" }))
     const rows = [
       { id: "going", values: going },
       { id: "done-now", values: done },
       { id: "done-before", values: done },
+      { id: "fixed-after-done", values: fixed },
       { id: "cancelled-now", values: cancelled },
-      { id: "never-seen", values: done },
+      { id: "added-and-done", values: done },
     ]
-    const previous = { going, "done-now": going, "done-before": done, "cancelled-now": going }
-    expect(weeklyTargets(rows, previous).map((r) => r.id)).toEqual(["going", "done-now", "cancelled-now"])
+    const previous = { going, "done-now": going, "done-before": done, "fixed-after-done": done, "cancelled-now": going }
+    expect(weeklyTargets(rows, previous).map((r) => r.id)).toEqual(["going", "done-now", "fixed-after-done", "cancelled-now", "added-and-done"])
     // 初めて出すときは、終わったものは載せない
     expect(weeklyTargets(rows, null).map((r) => r.id)).toEqual(["going"])
   })

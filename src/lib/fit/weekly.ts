@@ -45,7 +45,6 @@ export type WeeklySource = {
   facilityId: string
   completedOn: string | null
   onHold: boolean
-  holdReason: string
   closeReason: CloseReason | null
   case: { commonId: string | null; name: string; builder: string }
   /** まだ済んでいない不備・補正 */
@@ -56,11 +55,11 @@ const orNull = (v: string | null | undefined) => (v ? v : null)
 
 /**
  * 現在状況（不備・補正・保留のときと、途中で終わったときだけ書く）。
- * 例：「補正対応中（お客様へ確認中）」「保留（ご家族と相談中）」「中止」
+ * 例：「補正対応中（お客様へ確認中）」「保留」「中止」。保留の理由は事務所の中のメモなので SHARP には出さない
  */
-export function weeklyStatus(p: Pick<WeeklySource, "onHold" | "holdReason" | "closeReason" | "openDefects">): string | null {
+export function weeklyStatus(p: Pick<WeeklySource, "onHold" | "closeReason" | "openDefects">): string | null {
   if (p.closeReason) return CLOSE_REASON_LABELS[p.closeReason]
-  if (p.onHold) return p.holdReason ? `保留（${p.holdReason}）` : "保留"
+  if (p.onHold) return "保留"
   if (p.openDefects.length === 0) return null
   const label = p.openDefects.some((d) => d.kind === "after") ? "補正対応中" : "不備対応中"
   const parties = [...new Set(p.openDefects.flatMap((d) => (d.requestedTo ? [DEFECT_PARTY_LABELS[d.requestedTo]] : [])))]
@@ -94,15 +93,19 @@ export function isFinished(values: WeeklyValues): boolean {
   return values[COMPLETED_COLUMN] != null || status === CLOSE_REASON_LABELS.cancelled || status === CLOSE_REASON_LABELS.withdrawn
 }
 
+const sameValues = (a: WeeklyValues, b: WeeklyValues) => a.length === b.length && a.every((v, i) => v === b[i])
+
 /**
- * 案件表に載せる行。進んでいる手続は全部載せ、終わった手続は、前回まだ終わっていなかったものだけ載せる。
- * 終わった回は「完了通知日」などに印が付いて SHARP に伝わり、次の回から外れる
+ * 案件表に載せる行。進んでいる手続は全部載せる。終わった手続は、前回まだ終わっていなかったもの・前回の記録に無かったもの・
+ * 前回から値が変わったもの（終わったあとに直した）だけ載せる。終わった回は「完了通知日」などに印が付いて SHARP に伝わり、次の回から外れる。
+ * 記録（previous）には外した行も残しておく前提。初めて出すとき（previous が null）は、終わったものは載せない
  */
 export function weeklyTargets<T extends { id: string; values: WeeklyValues }>(current: T[], previous: Record<string, WeeklyValues> | null): T[] {
   return current.filter(({ id, values }) => {
     if (!isFinished(values)) return true
-    const before = previous?.[id]
-    return before !== undefined && !isFinished(before)
+    if (previous === null) return false
+    const before = previous[id]
+    return before === undefined || !isFinished(before) || !sameValues(before, values)
   })
 }
 
