@@ -4,7 +4,7 @@ import { acceptedOnOf, bookNumber, looksLikeCommonId, procedureStatus, type Stat
 import { DEFAULT_SETTINGS, feeFor as feeIn, fiscalYearOf, withDefaults } from "../settings"
 
 const feeFor = (kind: Parameters<typeof feeIn>[0], acceptedOn: string) => feeIn(kind, acceptedOn, DEFAULT_SETTINGS.feeTables)
-import { compareWeekly, isUpdated, weeklyValues, type WeeklySource } from "../weekly"
+import { compareWeekly, isUpdated, weeklyStatus, weeklyTargets, weeklyValues, type WeeklySource } from "../weekly"
 
 const base: StatusInput = {
   receivedOn: "2026-11-02",
@@ -118,33 +118,77 @@ const source = (over: Partial<WeeklySource> = {}): WeeklySource => ({
   poaReceivedOn: "2026-11-05",
   appliedOn: null,
   applicationId: "",
+  businessId: "",
   approvedOn: null,
   facilityId: "",
   completedOn: null,
-  invoicedOn: null,
+  onHold: false,
+  holdReason: "",
+  closeReason: null,
   case: { commonId: "CP00000001", name: "見本 太郎", builder: "見本住建" },
   openDefects: [],
   ...over,
 })
 
 describe("週次の案件表", () => {
-  test("SHARP の資料の14列の順。空は null、不備はつなげる", () => {
-    expect(weeklyValues(source({ openDefects: ["委任状", "印鑑証明"] }))).toEqual([
+  test("SHARP の修正版の15列の順。空は null、不備はつなげる", () => {
+    const defects = [
+      { kind: "before" as const, content: "委任状", requestedTo: "customer" as const },
+      { kind: "before" as const, content: "印鑑証明", requestedTo: null },
+    ]
+    expect(weeklyValues(source({ openDefects: defects, businessId: "B-1" }))).toEqual([
       "新規認定",
-      "CP00000001",
       "見本 太郎",
-      "見本住建",
       "F8-0001",
+      "CP00000001",
+      "見本住建",
       "2026-11-02",
       "2026-11-05",
+      null,
+      null,
+      "B-1",
+      null,
+      null,
+      null,
       "委任状、印鑑証明",
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
+      "不備対応中（お客様へ確認中）",
     ])
+  })
+
+  test("現在状況は、終わった・保留・不備や補正のときだけ", () => {
+    const base = { onHold: false, holdReason: "", closeReason: null, openDefects: [] }
+    expect(weeklyStatus(base)).toBeNull()
+    expect(weeklyStatus({ ...base, closeReason: "cancelled" })).toBe("中止")
+    expect(weeklyStatus({ ...base, onHold: true, holdReason: "ご家族と相談中" })).toBe("保留（ご家族と相談中）")
+    expect(weeklyStatus({ ...base, onHold: true })).toBe("保留")
+    expect(
+      weeklyStatus({
+        ...base,
+        openDefects: [
+          { kind: "before", content: "a", requestedTo: "sharp" },
+          { kind: "after", content: "b", requestedTo: "customer" },
+          { kind: "after", content: "c", requestedTo: "customer" },
+        ],
+      }),
+    ).toBe("補正対応中（SHARP・お客様へ確認中）")
+    expect(weeklyStatus({ ...base, openDefects: [{ kind: "after", content: "b", requestedTo: null }] })).toBe("補正対応中")
+  })
+
+  test("終わった手続は、前回まだ終わっていなかった回だけ載せる", () => {
+    const going = weeklyValues(source({ appliedOn: "2026-11-10" }))
+    const done = weeklyValues(source({ appliedOn: "2026-11-10", approvedOn: "2026-12-01", completedOn: "2026-12-03" }))
+    const cancelled = weeklyValues(source({ closeReason: "cancelled" }))
+    const rows = [
+      { id: "going", values: going },
+      { id: "done-now", values: done },
+      { id: "done-before", values: done },
+      { id: "cancelled-now", values: cancelled },
+      { id: "never-seen", values: done },
+    ]
+    const previous = { going, "done-now": going, "done-before": done, "cancelled-now": going }
+    expect(weeklyTargets(rows, previous).map((r) => r.id)).toEqual(["going", "done-now", "cancelled-now"])
+    // 初めて出すときは、終わったものは載せない
+    expect(weeklyTargets(rows, null).map((r) => r.id)).toEqual(["going"])
   })
 
   test("前回と比べて、足した行と変わったセルに印を付ける", () => {
@@ -159,7 +203,7 @@ describe("週次の案件表", () => {
       { p1: before, p3: before },
     )
     expect(rows[0]!.added).toBe(false)
-    expect(rows[0]!.changed.flatMap((c, i) => (c ? [i] : []))).toEqual([8, 9])
+    expect(rows[0]!.changed.flatMap((c, i) => (c ? [i] : []))).toEqual([7, 8])
     expect(rows[1]!.added).toBe(true)
     expect(rows[2]!.changed.some(Boolean)).toBe(false)
     expect(rows.filter(isUpdated).map((r) => r.id)).toEqual(["p1", "p2"])

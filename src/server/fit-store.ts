@@ -183,7 +183,7 @@ export async function saveSettings(db: Db, value: FitSettings) {
 export type ProcedureListRow = FitProcedure & {
   case: Pick<FitCase, "id" | "commonId" | "name" | "kana" | "builder" | "siteAddressKind" | "address">
   /** まだ済んでいない不備・補正 */
-  openDefects: Pick<FitDefect, "kind" | "content" | "dueOn">[]
+  openDefects: Pick<FitDefect, "kind" | "content" | "dueOn" | "requestedTo">[]
 }
 
 /** 手続を事件簿の番号の順に（案件の項目と、済んでいない不備をつけて） */
@@ -195,7 +195,7 @@ export async function listProcedures(db: Db): Promise<ProcedureListRow[]> {
       .innerJoin(fitCases, eq(fitCases.id, fitProcedures.caseId))
       .orderBy(asc(fitProcedures.bookYear), asc(fitProcedures.seq)),
     db
-      .select({ procedureId: fitDefects.procedureId, kind: fitDefects.kind, content: fitDefects.content, dueOn: fitDefects.dueOn })
+      .select({ procedureId: fitDefects.procedureId, kind: fitDefects.kind, content: fitDefects.content, dueOn: fitDefects.dueOn, requestedTo: fitDefects.requestedTo })
       .from(fitDefects)
       .where(isNull(fitDefects.resolvedOn))
       .orderBy(asc(fitDefects.createdAt)),
@@ -230,7 +230,7 @@ export async function getCasePage(db: Db, id: string) {
 // ---- 週次の案件表 ----
 
 export function weeklySources(rows: ProcedureListRow[]): WeeklySource[] {
-  return rows.map((r) => ({ ...r, openDefects: r.openDefects.map((d) => d.content) }))
+  return rows.map((r) => ({ ...r, openDefects: r.openDefects.map(({ kind, content, requestedTo }) => ({ kind, content, requestedTo })) }))
 }
 
 export type WeeklyReportMeta = { id: string; createdAt: number; count: number }

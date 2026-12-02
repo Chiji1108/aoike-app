@@ -136,7 +136,7 @@ describe("FIT の案件・手続", () => {
     await addDefect(db, procedureId, { kind: "after", content: "割付図", receivedOn: "2026-11-12", dueOn: "2026-11-25", requestedTo: "builder", resolvedOn: null })
     await updateDefect(db, d1.id, { resolvedOn: "2026-11-05" })
     const [row] = await listProcedures(db)
-    expect(row!.openDefects).toEqual([{ kind: "after", content: "割付図", dueOn: "2026-11-25" }])
+    expect(row!.openDefects).toEqual([{ kind: "after", content: "割付図", dueOn: "2026-11-25", requestedTo: "builder" }])
     const page = await getCasePage(db, caseId)
     expect(page!.defects.map((d) => d.content)).toEqual(["委任状", "割付図"])
     expect(await getCasePage(db, "nope")).toBeUndefined()

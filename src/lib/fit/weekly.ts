@@ -1,29 +1,33 @@
-import { PROCEDURE_KIND_LABELS, type ProcedureKind } from "./types"
+import { CLOSE_REASON_LABELS, DEFECT_PARTY_LABELS, PROCEDURE_KIND_LABELS, type CloseReason, type DefectKind, type DefectParty, type ProcedureKind } from "./types"
 import { acceptedOnOf, bookNumber } from "./procedure"
 
 /**
- * SHARP への週次の案件表（SHARP の資料「確認事項_COCORO POWER フロー案」4ページ目の列の順。1行＝1手続）。
- * 出した行は記録に残し、次に出すときに前回から変わったセルへ印を付ける
+ * SHARP への週次の案件表（2026-12-02 の打ち合わせで決めた、SHARP の修正版の列の順。1行＝1手続）。
+ * 請求のこと（請求書発行日）は載せない。出した行は記録に残し、次に出すときに前回から変わったセルへ印を付ける
  */
 export const WEEKLY_COLUMNS = [
   "申請区分",
-  "COCORO POWER\n共通ID",
   "顧客名",
-  "ビルダー名",
   "貴社\n管理番号",
-  "青池様\n受付日",
-  "青池様\n受任日",
-  "不備内容",
-  "fit申請日",
+  "COCORO POWER\n共通ID",
+  "ビルダー名",
+  "貴社\n受付日",
+  "貴社\n受任日",
+  "申請日",
   "申請ID",
-  "fit認定日",
+  "事業者ID",
   "設備ID",
-  "青池事務所\n完了通知日",
-  "請求書\n発行日",
+  "認定日",
+  "完了通知日",
+  "不備内容",
+  "現在状況",
 ] as const
 
 /** 日付の列（Excel では日付のセルにする） */
-export const WEEKLY_DATE_COLUMNS: ReadonlySet<number> = new Set([5, 6, 8, 10, 12, 13])
+export const WEEKLY_DATE_COLUMNS: ReadonlySet<number> = new Set([5, 6, 7, 11, 12])
+
+const COMPLETED_COLUMN = WEEKLY_COLUMNS.indexOf("完了通知日")
+const STATUS_COLUMN = WEEKLY_COLUMNS.indexOf("現在状況")
 
 export type WeeklyValues = (string | null)[]
 
@@ -36,35 +40,70 @@ export type WeeklySource = {
   poaReceivedOn: string | null
   appliedOn: string | null
   applicationId: string
+  businessId: string
   approvedOn: string | null
   facilityId: string
   completedOn: string | null
-  invoicedOn: string | null
+  onHold: boolean
+  holdReason: string
+  closeReason: CloseReason | null
   case: { commonId: string | null; name: string; builder: string }
-  /** まだ済んでいない不備・補正の内容 */
-  openDefects: string[]
+  /** まだ済んでいない不備・補正 */
+  openDefects: { kind: DefectKind; content: string; requestedTo: DefectParty | null }[]
 }
 
 const orNull = (v: string | null | undefined) => (v ? v : null)
+
+/**
+ * 現在状況（不備・補正・保留のときと、途中で終わったときだけ書く）。
+ * 例：「補正対応中（お客様へ確認中）」「保留（ご家族と相談中）」「中止」
+ */
+export function weeklyStatus(p: Pick<WeeklySource, "onHold" | "holdReason" | "closeReason" | "openDefects">): string | null {
+  if (p.closeReason) return CLOSE_REASON_LABELS[p.closeReason]
+  if (p.onHold) return p.holdReason ? `保留（${p.holdReason}）` : "保留"
+  if (p.openDefects.length === 0) return null
+  const label = p.openDefects.some((d) => d.kind === "after") ? "補正対応中" : "不備対応中"
+  const parties = [...new Set(p.openDefects.flatMap((d) => (d.requestedTo ? [DEFECT_PARTY_LABELS[d.requestedTo]] : [])))]
+  return parties.length ? `${label}（${parties.join("・")}へ確認中）` : label
+}
 
 /** 案件表の1行の値（日付は YYYY-MM-DD のまま。空は null） */
 export function weeklyValues(p: WeeklySource): WeeklyValues {
   return [
     PROCEDURE_KIND_LABELS[p.kind],
-    orNull(p.case.commonId),
     p.case.name,
-    orNull(p.case.builder),
     bookNumber(p.bookYear, p.seq),
+    orNull(p.case.commonId),
+    orNull(p.case.builder),
     p.receivedOn,
     acceptedOnOf(p),
-    orNull(p.openDefects.join("、")),
     orNull(p.appliedOn),
     orNull(p.applicationId),
-    orNull(p.approvedOn),
+    orNull(p.businessId),
     orNull(p.facilityId),
+    orNull(p.approvedOn),
     orNull(p.completedOn),
-    orNull(p.invoicedOn),
+    orNull(p.openDefects.map((d) => d.content).join("、")),
+    weeklyStatus(p),
   ]
+}
+
+/** 終わった行か（完了通知を送った・中止・取下げ）。記録に残した値だけで決める */
+export function isFinished(values: WeeklyValues): boolean {
+  const status = values[STATUS_COLUMN]
+  return values[COMPLETED_COLUMN] != null || status === CLOSE_REASON_LABELS.cancelled || status === CLOSE_REASON_LABELS.withdrawn
+}
+
+/**
+ * 案件表に載せる行。進んでいる手続は全部載せ、終わった手続は、前回まだ終わっていなかったものだけ載せる。
+ * 終わった回は「完了通知日」などに印が付いて SHARP に伝わり、次の回から外れる
+ */
+export function weeklyTargets<T extends { id: string; values: WeeklyValues }>(current: T[], previous: Record<string, WeeklyValues> | null): T[] {
+  return current.filter(({ id, values }) => {
+    if (!isFinished(values)) return true
+    const before = previous?.[id]
+    return before !== undefined && !isFinished(before)
+  })
 }
 
 export type WeeklyRow = {
@@ -85,5 +124,5 @@ export function compareWeekly(current: { id: string; values: WeeklyValues }[], p
   })
 }
 
-/** 「今週の変更」のシートに出す行（足した行と、どこかのセルが変わった行） */
+/** 「前回からの変更」のシートに出す行（足した行と、どこかのセルが変わった行） */
 export const isUpdated = (r: WeeklyRow) => r.added || r.changed.some(Boolean)

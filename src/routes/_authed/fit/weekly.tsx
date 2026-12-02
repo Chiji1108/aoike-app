@@ -64,7 +64,7 @@ function WeeklyPage() {
     <AppShell tool={FIT}>
       <PageHeader
         title="週次の案件表"
-        description="SHARP に渡す案件表（1行＝1手続）。「全件」と「今週の変更」の2シートで、足した行は青、前回から変わったセルは黄色になります。"
+        description="SHARP に渡す案件表（1行＝1手続）。「全件」（進んでいる案件）と「前回からの変更」の2シートで、足した行は青、前回から変わったセルは黄色になります。完了通知を送った・中止・取下げの案件は、その回だけ載せて次の回から外します。"
         actions={
           <Button size="lg" className="h-10 px-4" onClick={exportNow} disabled={busy !== null || rows.length === 0} data-testid="weekly-export">
             {busy === "export" ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
@@ -88,7 +88,7 @@ function WeeklyPage() {
               <thead className="bg-muted">
                 <tr>
                   {WEEKLY_COLUMNS.map((c) => (
-                    <th key={c} className="border-b px-2 py-2 text-left align-bottom font-medium whitespace-pre-line text-muted-foreground">
+                    <th key={c} className="min-w-16 border-b px-2 py-2 text-left align-bottom font-medium whitespace-pre-line text-muted-foreground">
                       {c}
                     </th>
                   ))}

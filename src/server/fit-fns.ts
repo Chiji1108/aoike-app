@@ -5,7 +5,7 @@ import { getFitDb } from "@/db"
 import { CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "@/lib/fit/types"
 import { EQUIPMENT_KINDS, MANUAL_CHECKS } from "@/lib/fit/checks"
 import { settingsSchema } from "@/lib/fit/settings"
-import { compareWeekly, weeklyValues } from "@/lib/fit/weekly"
+import { compareWeekly, weeklyTargets, weeklyValues } from "@/lib/fit/weekly"
 import { todayIso } from "@/lib/period"
 import { authMiddleware } from "./middleware"
 import * as store from "./fit-store"
@@ -172,10 +172,13 @@ export const deleteDefectFn = createServerFn({ method: "POST" })
 
 // ---- 週次の案件表 ----
 
-/** 今の手続を案件表の行にし、いちばん新しい記録と比べる */
+/** 今の手続を案件表の行にし（終わって前回伝えたものは外す）、いちばん新しい記録と比べる */
 async function currentWeekly(db: store.Db) {
   const [rows, previous] = await Promise.all([store.listProcedures(db), store.latestWeeklyRows(db)])
-  const current = store.weeklySources(rows).map((s) => ({ id: s.id, values: weeklyValues(s) }))
+  const current = weeklyTargets(
+    store.weeklySources(rows).map((s) => ({ id: s.id, values: weeklyValues(s) })),
+    previous,
+  )
   return { current, previous, rows: compareWeekly(current, previous) }
 }
 
