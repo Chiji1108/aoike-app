@@ -1,13 +1,13 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql } from "drizzle-orm"
 import type { BatchItem, BatchResponse } from "drizzle-orm/batch"
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core"
-import { fitCases, fitDefects, fitEquipment, fitFileDownloads, fitFiles, fitProcedures, fitSettings, fitWeeklyReports, type FitCase, type FitDefect, type FitFile, type FitProcedure } from "@/db/fit-schema"
+import { fitCases, fitChanges, fitDefects, fitEquipment, fitFileDownloads, fitFiles, fitProcedures, fitSettings, fitWeeklyReports, type FitCase, type FitChange, type FitDefect, type FitFile, type FitProcedure } from "@/db/fit-schema"
 import { outputKwOf, type Equipment } from "@/lib/fit/checks"
 import { lastPurgeableBookYear, r2KeyOf, trashExpiresAt, type DocType } from "@/lib/fit/documents"
 import type * as schema from "@/db/fit-schema"
 import { acceptedOnOf, bookYearOf } from "@/lib/fit/procedure"
 import { feeFor, withDefaults, type FitSettings } from "@/lib/fit/settings"
-import { APPROVAL_KINDS, type ProcedureKind } from "@/lib/fit/types"
+import { APPROVAL_KINDS, type ChangeTarget, type ProcedureKind } from "@/lib/fit/types"
 import { groupBy } from "@/lib/group-by"
 import { weeklyTargets, type WeeklySource, type WeeklyValues } from "@/lib/fit/weekly"
 
@@ -33,6 +33,49 @@ export type ProcedurePatch = Partial<Omit<FitProcedure, "id" | "caseId" | "bookY
 
 export type DefectInput = Omit<FitDefect, "id" | "procedureId" | "createdAt" | "updatedAt">
 
+/** 変えた人（変更の履歴に残す） */
+export type Actor = { id: string; name: string }
+
+// ---- 変更の履歴 ----
+
+type Statement = BatchItem<"sqlite">
+
+/** 文を1つの batch で流す（D1 では1つのトランザクションになる） */
+async function runAll(db: Db, statements: Statement[]) {
+  if (statements.length === 0) return
+  await db.batch(statements as [Statement, ...Statement[]])
+}
+
+const CREATED = "_created"
+const DELETED = "_deleted"
+const json = (v: unknown) => (v === undefined ? null : JSON.stringify(v))
+
+type ChangeOf = { caseId: string; procedureId: string | null; target: ChangeTarget; targetId: string }
+type FieldChange = { field: string; before: string | null; after: string | null }
+
+/** 直す前の行と直す値を比べ、変わった項目だけを返す（更新日時などは見ない） */
+function fieldChanges(current: Record<string, unknown>, patch: Record<string, unknown>): FieldChange[] {
+  return Object.entries(patch).flatMap(([field, value]) => {
+    if (value === undefined || field === "createdAt" || field === "updatedAt") return []
+    const before = json(current[field] ?? null)
+    const after = json(value ?? null)
+    return before === after ? [] : [{ field, before, after }]
+  })
+}
+
+/** 変更の履歴を足す文（D1 は1つの文に渡せる値が100個までなので、9行ずつ） */
+function insertChanges(db: Db, of: ChangeOf, changes: FieldChange[], by: Actor): Statement[] {
+  const rows = changes.map((c) => ({ ...of, ...c, userId: by.id, userName: by.name }))
+  const out: Statement[] = []
+  for (let i = 0; i < rows.length; i += 9) out.push(db.insert(fitChanges).values(rows.slice(i, i + 9)))
+  return out
+}
+
+/** 案件の変更の履歴（新しい順） */
+export async function listChanges(db: Db, caseId: string, limit = 500): Promise<FitChange[]> {
+  return db.select().from(fitChanges).where(eq(fitChanges.caseId, caseId)).orderBy(desc(fitChanges.createdAt)).limit(limit)
+}
+
 const isCommonIdConflict = (e: unknown) => {
   // D1 は元のエラーを cause に入れる。drizzle も包むので、つながったメッセージを全部見る
   for (let x: unknown = e; x instanceof Error; x = x.cause) if (/UNIQUE constraint failed: fit_cases\.common_id/.test(x.message)) return true
@@ -50,25 +93,37 @@ async function guardCommonId<T>(commonId: string | null, run: () => Promise<T>):
 }
 
 /** 受付日の年の次の番号で手続を足す文（番号は1つの文の中で求めるので、同時に足しても重ならない） */
-function insertProcedure(db: Db, caseId: string, kind: ProcedureKind, receivedOn: string) {
+function insertProcedure(db: Db, id: string, caseId: string, kind: ProcedureKind, receivedOn: string) {
   const bookYear = bookYearOf(receivedOn)
   const nextSeq = sql<number>`(select coalesce(max(${fitProcedures.seq}), 0) + 1 from ${fitProcedures} where ${fitProcedures.bookYear} = ${bookYear})`
-  return db.insert(fitProcedures).values({ caseId, kind, receivedOn, bookYear, seq: nextSeq }).returning({ id: fitProcedures.id })
+  return db.insert(fitProcedures).values({ id, caseId, kind, receivedOn, bookYear, seq: nextSeq })
 }
 
 // ---- 案件 ----
 
 /** 案件と最初の手続を一緒に作る（申込書を受け付けたとき） */
-export async function createCase(db: Db, input: CaseInput, first: { kind: ProcedureKind; receivedOn: string }): Promise<{ caseId: string; procedureId: string }> {
+export async function createCase(db: Db, input: CaseInput, first: { kind: ProcedureKind; receivedOn: string }, by: Actor): Promise<{ caseId: string; procedureId: string }> {
   const caseId = crypto.randomUUID()
-  const [, [procedure]] = await guardCommonId(input.commonId, () =>
-    db.batch([db.insert(fitCases).values({ ...input, id: caseId }), insertProcedure(db, caseId, first.kind, first.receivedOn)]),
+  const procedureId = crypto.randomUUID()
+  await guardCommonId(input.commonId, () =>
+    runAll(db, [
+      db.insert(fitCases).values({ ...input, id: caseId }),
+      insertProcedure(db, procedureId, caseId, first.kind, first.receivedOn),
+      ...insertChanges(db, { caseId, procedureId: null, target: "case", targetId: caseId }, [{ field: CREATED, before: null, after: json(input.name) }], by),
+      ...insertChanges(db, { caseId, procedureId, target: "procedure", targetId: procedureId }, [{ field: CREATED, before: null, after: json(first) }], by),
+    ]),
   )
-  return { caseId, procedureId: procedure!.id }
+  return { caseId, procedureId }
 }
 
-export async function updateCase(db: Db, id: string, patch: Partial<CaseInput>) {
-  await guardCommonId(patch.commonId ?? null, () => db.update(fitCases).set(patch).where(eq(fitCases.id, id)))
+export async function updateCase(db: Db, id: string, patch: Partial<CaseInput>, by: Actor) {
+  const current = await getCase(db, id)
+  if (!current) throw new Error("案件が見つかりません")
+  const changes = fieldChanges(current, patch)
+  if (changes.length === 0) return
+  await guardCommonId(patch.commonId ?? null, () =>
+    runAll(db, [db.update(fitCases).set(patch).where(eq(fitCases.id, id)), ...insertChanges(db, { caseId: id, procedureId: null, target: "case", targetId: id }, changes, by)]),
+  )
 }
 
 export async function getCase(db: Db, id: string) {
@@ -78,10 +133,14 @@ export async function getCase(db: Db, id: string) {
 
 // ---- 手続 ----
 
-export async function addProcedure(db: Db, caseId: string, kind: ProcedureKind, receivedOn: string) {
+export async function addProcedure(db: Db, caseId: string, kind: ProcedureKind, receivedOn: string, by: Actor) {
   if (!(await getCase(db, caseId))) throw new Error("案件が見つかりません")
-  const [row] = await insertProcedure(db, caseId, kind, receivedOn)
-  return row!
+  const id = crypto.randomUUID()
+  await runAll(db, [
+    insertProcedure(db, id, caseId, kind, receivedOn),
+    ...insertChanges(db, { caseId, procedureId: id, target: "procedure", targetId: id }, [{ field: CREATED, before: null, after: json({ kind, receivedOn }) }], by),
+  ])
+  return { id }
 }
 
 export async function getProcedure(db: Db, id: string) {
@@ -94,7 +153,7 @@ export async function getProcedure(db: Db, id: string) {
  * （入れた額はあとで報酬表が変わっても動かさない。手で直した額もそのまま）。
  * 額を入れずに申請区分だけを変えたら（告知で区分が決まったときなど）、新しい区分の額に入れ直す
  */
-export async function updateProcedure(db: Db, id: string, patch: ProcedurePatch) {
+export async function updateProcedure(db: Db, id: string, patch: ProcedurePatch, by: Actor) {
   const current = await getProcedure(db, id)
   if (!current) throw new Error("手続が見つかりません")
   // 番号は受付日の年で付けたので、年をまたぐ直しはさせない（番号の年と受付日の年がずれる）
@@ -105,10 +164,13 @@ export async function updateProcedure(db: Db, id: string, patch: ProcedurePatch)
   if (next.completedOn && !next.noticeSaved && APPROVAL_KINDS.has(next.kind)) throw new Error("認定通知書を保存してから、完了通知日を入れてください")
   const accepted = acceptedOnOf(next)
   const fee = next.fee == null && accepted ? feeFor(next.kind, accepted, (await getSettings(db)).feeTables) : next.fee
-  await db
-    .update(fitProcedures)
-    .set({ ...patch, fee })
-    .where(eq(fitProcedures.id, id))
+  const set = { ...patch, fee }
+  const changes = fieldChanges(current, set)
+  if (changes.length === 0) return
+  await runAll(db, [
+    db.update(fitProcedures).set(set).where(eq(fitProcedures.id, id)),
+    ...insertChanges(db, { caseId: current.caseId, procedureId: id, target: "procedure", targetId: id }, changes, by),
+  ])
 }
 
 // ---- 設備 ----
@@ -125,43 +187,67 @@ export async function getEquipment(db: Db, caseId: string): Promise<Equipment[]>
  * 案件の設備をまとめて入れ替える（1つの処理で消して足す）。useOutput なら、求めた出力を案件の出力にも入れる（同じ処理で。ほかの項目は触らない）。
  * 入れた出力を返す（入れなければ null）
  */
-export async function saveEquipment(db: Db, caseId: string, items: Equipment[], useOutput = false): Promise<number | null> {
-  if (!(await getCase(db, caseId))) throw new Error("案件が見つかりません")
+export async function saveEquipment(db: Db, caseId: string, items: Equipment[], by: Actor, useOutput = false): Promise<number | null> {
+  const current = await getCase(db, caseId)
+  if (!current) throw new Error("案件が見つかりません")
   const output = useOutput ? outputKwOf(items) : null
   if (useOutput && output === null) throw new Error("パネルとパワコンを入れると出力を求められます")
-  const writes = [
+  // 設備は「案件の設備」という1つの項目として履歴に残す
+  const before = await getEquipment(db, caseId)
+  const changes = fieldChanges({ equipment: before, outputKw: current.outputKw }, { equipment: items, ...(output !== null && { outputKw: output }) })
+  await runAll(db, [
     db.delete(fitEquipment).where(eq(fitEquipment.caseId, caseId)),
     ...(items.length ? [db.insert(fitEquipment).values(items.map((e, i) => ({ ...e, caseId, sortOrder: i })))] : []),
     ...(output !== null ? [db.update(fitCases).set({ outputKw: output }).where(eq(fitCases.id, caseId))] : []),
-  ]
-  await db.batch(writes as [(typeof writes)[number], ...typeof writes])
+    ...insertChanges(db, { caseId, procedureId: null, target: "case", targetId: caseId }, changes, by),
+  ])
   return output
 }
 
 /** 侍で作った請求書の番号と発行日を、手続にまとめて入れる（請求の月の明細から） */
-export async function setInvoice(db: Db, ids: string[], invoiceNumber: string, invoicedOn: string) {
+export async function setInvoice(db: Db, ids: string[], invoiceNumber: string, invoicedOn: string, by: Actor) {
   // D1 は1つの文に渡せる値が100個まで
-  for (let i = 0; i < ids.length; i += 90) await db.update(fitProcedures).set({ invoiceNumber, invoicedOn }).where(inArray(fitProcedures.id, ids.slice(i, i + 90)))
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90)
+    const current = await db.select().from(fitProcedures).where(inArray(fitProcedures.id, chunk))
+    await runAll(db, [
+      db.update(fitProcedures).set({ invoiceNumber, invoicedOn }).where(inArray(fitProcedures.id, chunk)),
+      ...current.flatMap((p) => insertChanges(db, { caseId: p.caseId, procedureId: p.id, target: "procedure", targetId: p.id }, fieldChanges(p, { invoiceNumber, invoicedOn }), by)),
+    ])
+  }
 }
 
 // ---- 不備・補正 ----
 
-export async function addDefect(db: Db, procedureId: string, input: DefectInput) {
-  if (!(await getProcedure(db, procedureId))) throw new Error("手続が見つかりません")
-  const [row] = await db
-    .insert(fitDefects)
-    .values({ ...input, procedureId })
-    .returning({ id: fitDefects.id })
-  return row!
+export async function addDefect(db: Db, procedureId: string, input: DefectInput, by: Actor) {
+  const procedure = await getProcedure(db, procedureId)
+  if (!procedure) throw new Error("手続が見つかりません")
+  const id = crypto.randomUUID()
+  await runAll(db, [
+    db.insert(fitDefects).values({ ...input, id, procedureId }),
+    ...insertChanges(db, { caseId: procedure.caseId, procedureId, target: "defect", targetId: id }, [{ field: CREATED, before: null, after: json(input.content) }], by),
+  ])
+  return { id }
 }
 
-export async function updateDefect(db: Db, id: string, patch: Partial<DefectInput>) {
-  await db.update(fitDefects).set(patch).where(eq(fitDefects.id, id))
+/** 不備と、その手続の案件（履歴に残すため） */
+async function getDefect(db: Db, id: string) {
+  const [row] = await db.select({ d: fitDefects, caseId: fitProcedures.caseId }).from(fitDefects).innerJoin(fitProcedures, eq(fitProcedures.id, fitDefects.procedureId)).where(eq(fitDefects.id, id))
+  if (!row) throw new Error("不備が見つかりません")
+  return row
 }
 
-/** 間違えて足した不備を消す（帳簿の記載事項ではないので消してよい） */
-export async function deleteDefect(db: Db, id: string) {
-  await db.delete(fitDefects).where(eq(fitDefects.id, id))
+export async function updateDefect(db: Db, id: string, patch: Partial<DefectInput>, by: Actor) {
+  const { d, caseId } = await getDefect(db, id)
+  const changes = fieldChanges(d, patch)
+  if (changes.length === 0) return
+  await runAll(db, [db.update(fitDefects).set(patch).where(eq(fitDefects.id, id)), ...insertChanges(db, { caseId, procedureId: d.procedureId, target: "defect", targetId: id }, changes, by)])
+}
+
+/** 間違えて足した不備を消す（帳簿の記載事項ではないので消してよい。消したことは履歴に残す） */
+export async function deleteDefect(db: Db, id: string, by: Actor) {
+  const { d, caseId } = await getDefect(db, id)
+  await runAll(db, [db.delete(fitDefects).where(eq(fitDefects.id, id)), ...insertChanges(db, { caseId, procedureId: d.procedureId, target: "defect", targetId: id }, [{ field: DELETED, before: json(d.content), after: null }], by)])
 }
 
 // ---- 設定 ----
@@ -217,14 +303,15 @@ export async function getCasePage(db: Db, id: string) {
         .where(eq(fitProcedures.caseId, id))
         .orderBy(asc(fitDefects.createdAt))
     : []
-  const [files, equipment] = await Promise.all([
+  const [files, equipment, changes] = await Promise.all([
     listFiles(
       db,
       procedures.map((p) => p.id),
     ),
     getEquipment(db, id),
+    listChanges(db, id),
   ])
-  return { fitCase, procedures, defects: defects.map((r) => r.d), files, equipment }
+  return { fitCase, procedures, defects: defects.map((r) => r.d), files, equipment, changes: changes.map((c) => ({ ...c, createdAt: c.createdAt.getTime() })) }
 }
 
 // ---- 週次の案件表 ----

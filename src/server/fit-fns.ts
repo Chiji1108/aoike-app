@@ -13,6 +13,9 @@ import * as store from "./fit-store"
 /** FIT 申請のサーバー関数（事務所アカウントでのログインが必要。入力は Zod で確かめる） */
 
 const id = z.string().min(1).max(64)
+
+/** 変更の履歴に残す、ログインしている人 */
+const actor = (context: { session: { user: { id: string; name: string } } }): store.Actor => ({ id: context.session.user.id, name: context.session.user.name })
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日付の形が違います")
 const optionalDate = isoDate.nullable()
 const text = (max: number) => z.string().trim().max(max, `${max}文字以内で入力してください`)
@@ -101,7 +104,7 @@ export const saveSettingsFn = createServerFn({ method: "POST" })
 export const createCaseFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ fitCase: caseSchema, kind: z.enum(PROCEDURE_KINDS), receivedOn: isoDate }))
-  .handler(({ data }) => store.createCase(getFitDb(), data.fitCase, { kind: data.kind, receivedOn: data.receivedOn }))
+  .handler(({ data, context }) => store.createCase(getFitDb(), data.fitCase, { kind: data.kind, receivedOn: data.receivedOn }, actor(context)))
 
 /** 案件の画面（手続の編集で報酬表の額を見せるので、報酬表もつける）。案件が無ければ null */
 export const getCasePageFn = createServerFn({ method: "GET" })
@@ -116,17 +119,17 @@ export const getCasePageFn = createServerFn({ method: "GET" })
 export const updateCaseFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id, fitCase: caseSchema }))
-  .handler(({ data }) => store.updateCase(getFitDb(), data.id, data.fitCase))
+  .handler(({ data, context }) => store.updateCase(getFitDb(), data.id, data.fitCase, actor(context)))
 
 export const addProcedureFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ caseId: id, kind: z.enum(PROCEDURE_KINDS), receivedOn: isoDate }))
-  .handler(({ data }) => store.addProcedure(getFitDb(), data.caseId, data.kind, data.receivedOn))
+  .handler(({ data, context }) => store.addProcedure(getFitDb(), data.caseId, data.kind, data.receivedOn, actor(context)))
 
 export const updateProcedureFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id, patch: procedurePatchSchema }))
-  .handler(({ data }) => store.updateProcedure(getFitDb(), data.id, data.patch))
+  .handler(({ data, context }) => store.updateProcedure(getFitDb(), data.id, data.patch, actor(context)))
 
 export const saveEquipmentFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -148,27 +151,27 @@ export const saveEquipmentFn = createServerFn({ method: "POST" })
       useOutput: z.boolean().optional(),
     }),
   )
-  .handler(({ data }) => store.saveEquipment(getFitDb(), data.caseId, data.items, data.useOutput))
+  .handler(({ data, context }) => store.saveEquipment(getFitDb(), data.caseId, data.items, actor(context), data.useOutput))
 
 export const setInvoiceFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ ids: z.array(id).min(1).max(1000), invoiceNumber: text(50).min(1, "請求書番号を入れてください"), invoicedOn: isoDate }))
-  .handler(({ data }) => store.setInvoice(getFitDb(), data.ids, data.invoiceNumber, data.invoicedOn))
+  .handler(({ data, context }) => store.setInvoice(getFitDb(), data.ids, data.invoiceNumber, data.invoicedOn, actor(context)))
 
 export const addDefectFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ procedureId: id, defect: defectSchema }))
-  .handler(({ data }) => store.addDefect(getFitDb(), data.procedureId, data.defect))
+  .handler(({ data, context }) => store.addDefect(getFitDb(), data.procedureId, data.defect, actor(context)))
 
 export const updateDefectFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id, defect: defectSchema.partial() }))
-  .handler(({ data }) => store.updateDefect(getFitDb(), data.id, data.defect))
+  .handler(({ data, context }) => store.updateDefect(getFitDb(), data.id, data.defect, actor(context)))
 
 export const deleteDefectFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id }))
-  .handler(({ data }) => store.deleteDefect(getFitDb(), data.id))
+  .handler(({ data, context }) => store.deleteDefect(getFitDb(), data.id, actor(context)))
 
 // ---- 週次の案件表 ----
 

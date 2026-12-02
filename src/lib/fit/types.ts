@@ -45,3 +45,7 @@ export const DEFECT_KIND_LABELS: Record<DefectKind, string> = { before: "申請�
 export const DEFECT_PARTIES = ["customer", "sharp", "builder"] as const
 export type DefectParty = (typeof DEFECT_PARTIES)[number]
 export const DEFECT_PARTY_LABELS: Record<DefectParty, string> = { customer: "お客様", sharp: "SHARP", builder: "ビルダー" }
+
+/** 変更の履歴の対象 */
+export const CHANGE_TARGETS = ["case", "procedure", "defect"] as const
+export type ChangeTarget = (typeof CHANGE_TARGETS)[number]
