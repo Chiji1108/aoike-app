@@ -3,6 +3,7 @@ import { History } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { describeChange } from "@/lib/fit/history"
 import type { ChangeTarget } from "@/lib/fit/types"
+import { formatDateTime } from "@/lib/period"
 
 export type ChangeView = {
   id: string
@@ -16,8 +17,6 @@ export type ChangeView = {
 }
 
 const FIRST = 10
-
-const timeText = (ms: number) => new Date(ms).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
 
 /** 案件の変更の履歴（新しい順。最初は10件、残りは「すべて見る」で） */
 export function ChangeHistory({ changes, numbers }: { changes: ChangeView[]; numbers: ReadonlyMap<string, string> }) {
@@ -39,7 +38,7 @@ export function ChangeHistory({ changes, numbers }: { changes: ChangeView[]; num
             return (
               <li key={c.id} className="grid gap-0.5" data-testid="fit-history-item">
                 <span className="text-xs text-muted-foreground num">
-                  {timeText(c.createdAt)}・{c.userName}
+                  {formatDateTime(c.createdAt)}・{c.userName}
                   {number && `・${number}`}
                 </span>
                 <span>

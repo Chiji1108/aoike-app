@@ -376,6 +376,20 @@ describe("変更の履歴", () => {
     ])
   })
 
+  test("中身が同じなら、オブジェクトのキーの順番が違っても残さない", async () => {
+    const { db } = migratedFitDb()
+    const { caseId, procedureId } = await createCase(db, caseInput(), { kind: "new", receivedOn: "2026-11-02" }, by)
+    await updateProcedure(db, procedureId, { checks: { names: true, site: true } }, by)
+    await updateProcedure(db, procedureId, { checks: { site: true, names: true } }, by)
+    expect((await fields(db, caseId)).filter(([, f]) => f === "checks")).toHaveLength(1)
+  })
+
+  test("もう無い不備を直す・消すときは何もしない", async () => {
+    const { db } = migratedFitDb()
+    await expect(updateDefect(db, "missing", { resolvedOn: "2026-11-05" }, by)).resolves.toBeUndefined()
+    await expect(deleteDefect(db, "missing", by)).resolves.toBeUndefined()
+  })
+
   test("設備は1つの項目として、求めた出力と一緒に残す", async () => {
     const { db } = migratedFitDb()
     const { caseId } = await createCase(db, caseInput(), { kind: "new", receivedOn: "2026-11-02" }, by)

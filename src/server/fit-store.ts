@@ -48,7 +48,8 @@ async function runAll(db: Db, statements: Statement[]) {
 
 const CREATED = "_created"
 const DELETED = "_deleted"
-const json = (v: unknown) => (v === undefined ? null : JSON.stringify(v))
+/** 値を JSON にする（オブジェクトのキーは並べ替える。同じ中身なら同じ文字列になり、順番違いで「変わった」としない） */
+const json = (v: unknown) => (v === undefined ? null : JSON.stringify(v, (_, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x)))
 
 type ChangeOf = { caseId: string; procedureId: string | null; target: ChangeTarget; targetId: string }
 type FieldChange = { field: string; before: string | null; after: string | null }
@@ -230,23 +231,27 @@ export async function addDefect(db: Db, procedureId: string, input: DefectInput,
   return { id }
 }
 
-/** 不備と、その手続の案件（履歴に残すため） */
+/** 不備と、その手続の案件（履歴に残すため）。無ければ undefined */
 async function getDefect(db: Db, id: string) {
   const [row] = await db.select({ d: fitDefects, caseId: fitProcedures.caseId }).from(fitDefects).innerJoin(fitProcedures, eq(fitProcedures.id, fitDefects.procedureId)).where(eq(fitDefects.id, id))
-  if (!row) throw new Error("不備が見つかりません")
   return row
 }
 
+/** 不備を直す（ほかの画面で消されていたら何もしない） */
 export async function updateDefect(db: Db, id: string, patch: Partial<DefectInput>, by: Actor) {
-  const { d, caseId } = await getDefect(db, id)
+  const row = await getDefect(db, id)
+  if (!row) return
+  const { d, caseId } = row
   const changes = fieldChanges(d, patch)
   if (changes.length === 0) return
   await runAll(db, [db.update(fitDefects).set(patch).where(eq(fitDefects.id, id)), ...insertChanges(db, { caseId, procedureId: d.procedureId, target: "defect", targetId: id }, changes, by)])
 }
 
-/** 間違えて足した不備を消す（帳簿の記載事項ではないので消してよい。消したことは履歴に残す） */
+/** 間違えて足した不備を消す（帳簿の記載事項ではないので消してよい。消したことは履歴に残す。もう無ければ何もしない） */
 export async function deleteDefect(db: Db, id: string, by: Actor) {
-  const { d, caseId } = await getDefect(db, id)
+  const row = await getDefect(db, id)
+  if (!row) return
+  const { d, caseId } = row
   await runAll(db, [db.delete(fitDefects).where(eq(fitDefects.id, id)), ...insertChanges(db, { caseId, procedureId: d.procedureId, target: "defect", targetId: id }, [{ field: DELETED, before: json(d.content), after: null }], by)])
 }
 

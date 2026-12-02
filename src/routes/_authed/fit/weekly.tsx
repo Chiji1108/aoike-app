@@ -8,7 +8,7 @@ import { FIT_NAME } from "@/lib/constants"
 import { errorMessage } from "@/lib/errors"
 import { formatDate } from "@/lib/fit/procedure"
 import { WEEKLY_COLUMNS, WEEKLY_DATE_COLUMNS, isUpdated, type WeeklyRow } from "@/lib/fit/weekly"
-import { todayIso } from "@/lib/period"
+import { formatDateTime, todayIso } from "@/lib/period"
 import { cn } from "@/lib/utils"
 import { XLSX_TYPE, saveFile } from "@/lib/save-file"
 import { exportWeeklyFn, getWeeklyReportFn, weeklyPreviewFn } from "@/server/fit-fns"
@@ -24,8 +24,6 @@ async function download(rows: WeeklyRow[], createdAt: number) {
   const { weeklyXlsx, weeklyFileName } = await import("@/lib/fit/weekly-xlsx")
   saveFile(await weeklyXlsx(rows), weeklyFileName(todayIso(new Date(createdAt))), XLSX_TYPE)
 }
-
-const timeText = (ms: number) => new Date(ms).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
 
 function WeeklyPage() {
   const { rows, hasPrevious, reports } = Route.useLoaderData()
@@ -122,7 +120,7 @@ function WeeklyPage() {
           <ul className="divide-y rounded-2xl border bg-card" data-testid="weekly-reports">
             {reports.map((r) => (
               <li key={r.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                <span className="flex-1 num">{timeText(r.createdAt)}</span>
+                <span className="flex-1 num">{formatDateTime(r.createdAt)}</span>
                 <span className="text-muted-foreground num">{r.count}件</span>
                 <Button variant="outline" size="sm" onClick={() => again(r.id)} disabled={busy !== null}>
                   {busy === r.id ? <Loader2 className="animate-spin" /> : <Download />}

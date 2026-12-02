@@ -143,3 +143,6 @@ export function formatDateWithWeekday(iso: string) {
   const d = parseDate(iso)
   return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${weekdayLabel(iso)}）`
 }
+
+/** 日時の表示（日本時間。例：2026/12/2 11:03） */
+export const formatDateTime = (ms: number) => new Date(ms).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
