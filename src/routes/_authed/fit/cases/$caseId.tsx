@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { AppShell, FIT } from "@/components/app-shell"
 import { CaseFields, caseInput, caseValues, type CaseValues } from "@/components/fit/case-fields"
+import { ChangeHistory } from "@/components/fit/change-history"
 import { Defects } from "@/components/fit/defects"
 import { Checks } from "@/components/fit/checks"
 import { Documents } from "@/components/fit/documents"
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/_authed/fit/cases/$caseId")({
 })
 
 function CasePage() {
-  const { fitCase, procedures, defects, files, equipment, feeTables } = Route.useLoaderData()
+  const { fitCase, procedures, defects, files, equipment, changes, feeTables } = Route.useLoaderData()
   const router = useRouter()
   const reload = () => void router.invalidate()
   const [editing, setEditing] = useState(false)
@@ -89,6 +90,7 @@ function CasePage() {
         <div className="grid content-start gap-6">
           <CaseSummary fitCase={fitCase} />
           <EquipmentEditor key={JSON.stringify(equipment)} fitCase={fitCase} equipment={equipment} onChanged={reload} />
+          <ChangeHistory changes={changes} numbers={new Map(procedures.map((p) => [p.id, bookNumber(p.bookYear, p.seq)]))} />
         </div>
       </div>
 

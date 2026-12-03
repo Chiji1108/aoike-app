@@ -2,7 +2,7 @@ import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-or
 import { EQUIPMENT_KINDS, type ManualCheck } from "../lib/fit/checks"
 import { DOC_TYPES } from "../lib/fit/documents"
 import type { FitSettings } from "../lib/fit/settings"
-import { CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "../lib/fit/types"
+import { CHANGE_TARGETS, CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "../lib/fit/types"
 import { createdAt, updatedAt } from "./auth-schema"
 
 /**
@@ -205,6 +205,31 @@ export const fitFileDownloads = sqliteTable(
   (t) => [index("fit_file_downloads_file_idx").on(t.fileId)],
 )
 
+/**
+ * 変更の履歴（案件・手続・不備のどの項目を、だれが、いつ、何から何に変えたか）。表から直接書き換えたり、SHARP が書き込んだりするので残す。
+ * 1行＝1つの項目の変更。足した・消したは field を "_created" / "_deleted" にする。値は JSON の文字列（日付・真偽・数・オブジェクトをそのまま戻せる）
+ */
+export const fitChanges = sqliteTable(
+  "fit_changes",
+  {
+    id: id(),
+    caseId: text("case_id")
+      .notNull()
+      .references(() => fitCases.id),
+    procedureId: text("procedure_id").references(() => fitProcedures.id),
+    target: text("target", { enum: CHANGE_TARGETS }).notNull(),
+    targetId: text("target_id").notNull(),
+    field: text("field").notNull(),
+    before: text("before"),
+    after: text("after"),
+    /** 変えた人（認証用 D1 のユーザー。別の D1 なので外部キーにせず、そのときの名前も残す） */
+    userId: text("user_id").notNull(),
+    userName: text("user_name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("fit_changes_case_idx").on(t.caseId, t.createdAt)],
+)
+
 /** FIT の設定（1行だけ。id は "default"）。無い項目は src/lib/fit/settings.ts の初期値 */
 export const fitSettings = sqliteTable("fit_settings", {
   id: text("id").primaryKey(),
@@ -216,3 +241,4 @@ export type FitCase = typeof fitCases.$inferSelect
 export type FitProcedure = typeof fitProcedures.$inferSelect
 export type FitDefect = typeof fitDefects.$inferSelect
 export type FitFile = typeof fitFiles.$inferSelect
+export type FitChange = typeof fitChanges.$inferSelect
