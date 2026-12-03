@@ -19,6 +19,7 @@ SHARP とのやり取りで決まるもの（申込メール・案件表の取�
 | 週次の案件表 `/fit/weekly` | 前回から変わった行を確かめてから Excel を出す。出した記録から同じ Excel を出し直せる |
 | 請求 `/fit/billing` | 月を選ぶと、完了通知日がその月の手続の明細と合計（税込）。Excel に出せる。侍で作った請求書の番号と発行日を、まだの手続にまとめて入れる |
 | 事件簿 `/fit/book` | 年を選ぶと、その年の事件簿（番号・受付日・受任日・事件の名称・依頼者の氏名と住所・報酬額・結果）。Excel と印刷（A4 横） |
+| SHARP 様用 `/sharp` | SHARP 用アカウントの画面。週次の案件表と同じ15列だけ。空の共通ID・ビルダー名・事業者ID・設備ID を入れられる（下の「SHARP 様用の画面」） |
 | 設定 `/fit/settings`（右上のメニュー） | 報酬表（期間つき）、年度の受付締切、期限の注意の日数、書類の保存期間 |
 | 書類の保存期間 `/fit/retention`（右上のメニュー） | 保存期間が過ぎた書類の一覧。選んで消す（確かめてから） |
 
@@ -125,15 +126,24 @@ D1 `aoike-fit`（`FIT_DB`、マイグレーションは `drizzle/fit/`）。日�
 - 保存は案件の画面と同じサーバー関数（`updateCaseFn`・`updateProcedureFn`）なので、変更の履歴に残り、サーバーの確かめ（受付日の年・認定通知書の保存・共通ID の重なり）もそのまま効く。画面では先に、空にできない・長すぎる・日付の形だけを見る（`lib/fit/grid.ts`）
 - 列の幅は見出しの右端を引いて変える（CSV の表と同じつまみ。`components/table/resize-handle.tsx`）
 
+## SHARP 様用の画面
+
+- SHARP（SESJ）の担当者のアカウント（役割 `sharp`、1つ）。ログインは `/login?for=sharp`（パスワードだけ）。作り方：`pnpm run set-password --account=sharp`（本番は `--remote` も。パスワードは事務所から SHARP へ伝える）
+- 見せるのは週次の案件表と同じ15列だけ（`listSharpRowsFn` がその値だけを返す）。住所・電話・保留の理由・報酬・請求・書類・変更の履歴は見せない。はじめは進行中だけ、「終わったものも」で全部
+- 書けるのは、マニュアルで SESJ が入れる項目のうち、まだ空のもの（共通ID・ビルダー名・事業者ID・設備ID）だけ。入っている値はサーバーで止める（直すときは事務所へ連絡してもらう）。入れた値は変更の履歴に「SHARP」として残る（`lib/fit/sharp.ts`・`server/sharp-fns.ts`）
+- SHARP 用アカウントは事務所の画面・サーバー関数・書類の API に入れない（`requireSession` は事務所だけ。`/` などを開くと `/sharp` へ）。事務所のアカウントでも `/sharp` を開いて見え方を確かめられる（入れた値は「青池事務所」として残る）
+- 表は手続の一覧と同じ部品（`components/table/editable-grid.tsx`）
+
 ## ディレクトリ構成（このツールのもの）
 
 ```
 src/
   routes/_authed/fit.tsx, fit/  トップ・手続の一覧・申込の受付・案件・週次の案件表・設定
   components/fit/               フォームの欄・案件の欄・手続の編集・不備・状況の印・変更の履歴
-  components/table/             表の部品（列の幅のつまみ。CSV の表と共通）
+  components/table/             表の部品（その場で直せる表・列の幅のつまみ。CSV の表とも共通）
   server/fit-store.ts           D1 の読み書き（better-sqlite3 でもテストする）
   server/fit-fns.ts             サーバー関数（Zod で入力を確かめる、要ログイン）
+  server/sharp-fns.ts           SHARP 様用の画面のサーバー関数
   server/fit-file-routes.ts     書類のアップロード・ダウンロード（routes/api/fit/）
   db/fit-schema.ts              Drizzle スキーマ
   lib/fit/                      決まった値・番号・受任日・状況・設定と報酬表・期限と注意・案件表の行と比べ方・Excel
