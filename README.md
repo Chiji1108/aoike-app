@@ -129,15 +129,15 @@ Workers & Pages → aoike-app → 設定 → ビルド
 ### パスワードの変更
 
 - アプリ右上のメニュー →「パスワード変更」から変更できます（他端末をログアウトさせるかを選択可）
-- パスワードを忘れた場合は `pnpm run set-password --remote` で再設定できます（全端末がログアウトされます）
+- パスワードを忘れた場合は `pnpm run set-password --remote` で再設定できます（全端末がログアウトされます）。SHARP 用アカウントは `--account=sharp` を付けます（初めて付けたときにアカウントができます）
 
 ## 設計メモ
 
 ### 認証
 
-- Better Auth の Email & Password を使用。メールアドレスは `src/lib/constants.ts` の `OFFICE_ACCOUNT_EMAIL` に固定し、ログイン画面ではパスワードのみ入力
+- Better Auth の Email & Password を使用。メールアドレスは `src/lib/constants.ts` の `ACCOUNTS` に役割ごとに固定し、ログイン画面ではパスワードのみ入力（SHARP 用は `/login?for=sharp`）
 - `disableSignUp: true` で公開登録を無効化。アカウントは `scripts/set-password.ts` で作成
-- ユーザーには役割（`role`）がある。今は事務所アカウント（`office`）だけで、SHARP 用の閲覧アカウントなどはあとから足す。事務所のデータのサーバー関数は `office` でないと使えない（`src/lib/constants.ts` の `USER_ROLES`、`src/server/middleware.ts`）
+- ユーザーには役割（`role`）がある。事務所アカウント（`office`）と SHARP 用アカウント（`sharp`）。事務所のデータのサーバー関数・API は `office` でないと使えない。`sharp` は `/sharp`（FIT の案件表の15列）だけ（`src/lib/constants.ts` の `USER_ROLES`、`src/server/middleware.ts`、docs/fit.md）
 - パスワードハッシュは Workers の CPU 制限を考慮し、Web Crypto ネイティブの PBKDF2-SHA256（100,000回）を使用（`src/lib/password.ts`）
 - ログイン試行は D1 を使ったレート制限（1分間に5回まで）
 - サーバー関数は同一オリジンからの呼び出しのみ許可（`src/start.ts` の CSRF ミドルウェア）
@@ -174,7 +174,7 @@ src/
   db/                      Drizzle スキーマ（auth-schema・kintai-schema・cases-schema・fit-schema）
   lib/auth.ts, constants.ts, legacy-host.ts  認証の設定・定数・古いホスト名の転送先
   server/middleware.ts     ログインと役割の確かめ
-scripts/set-password.ts    共通パスワードの設定
+scripts/set-password.ts    アカウントの作成・パスワードの設定（事務所共通・SHARP 用）
 scripts/icons/             アイコンを作る
 drizzle/                   マイグレーション（auth・kintai・csv・fit）
 docs/                      ツールごとの説明

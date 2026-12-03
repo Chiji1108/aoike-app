@@ -24,18 +24,20 @@ export const LEGACY_HOSTS: Record<string, string> = {
 }
 
 /**
- * ユーザーの役割。今は事務所アカウント（office）だけ。
- * SHARP 用の閲覧アカウントなどを足すときにここへ追加し、src/server/middleware.ts で使える範囲を分ける。
+ * ユーザーの役割。office は事務所（すべての画面）、sharp は SHARP（SESJ）の担当者（/sharp の FIT の案件表だけ）。
+ * 使える範囲は src/server/middleware.ts で分ける
  */
-export const USER_ROLES = ["office"] as const
+export const USER_ROLES = ["office", "sharp"] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
 /**
- * 事務所共通アカウントのメールアドレス（固定・ユーザーには表示しない）。
- * 将来、個別アカウントに移行する場合はログイン画面でメールアドレスを入力させる形に拡張する。
+ * アカウント（役割ごとに1つ）。メールアドレスは固定でユーザーには見せない（ログインはパスワードだけ）。
+ * 作り方とパスワードの設定は scripts/set-password.ts
  */
-export const OFFICE_ACCOUNT_EMAIL = "office@aoike.internal"
-export const OFFICE_ACCOUNT_NAME = "青池事務所"
+export const ACCOUNTS: Record<UserRole, { id: string; email: string; name: string; home: string }> = {
+  office: { id: "office", email: "office@aoike.internal", name: "青池事務所", home: "/" },
+  sharp: { id: "sharp", email: "sharp@aoike.internal", name: "SHARP", home: "/sharp" },
+}
 
 /** 入力時の初期値（前回の入力がない場合に使用） */
 export const DEFAULT_ENTRY = {
