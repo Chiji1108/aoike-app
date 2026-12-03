@@ -116,9 +116,10 @@ export const getCasePageFn = createServerFn({ method: "GET" })
     return page ? { ...page, feeTables: settings.feeTables } : null
   })
 
+/** 案件を直す（案件の画面はすべての項目を、手続の一覧のセルは1項目だけを送る） */
 export const updateCaseFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id, fitCase: caseSchema }))
+  .validator(z.object({ id, fitCase: caseSchema.partial() }))
   .handler(({ data, context }) => store.updateCase(getFitDb(), data.id, data.fitCase, actor(context)))
 
 export const addProcedureFn = createServerFn({ method: "POST" })
