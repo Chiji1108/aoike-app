@@ -147,7 +147,10 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
       await saveValue(r, at.col, parsed.value)
       await router.invalidate()
       clearError(key)
+      // 知らせはセルごとに1つ（同じセルをまた直したら置き換える。古い「元に戻す」で新しい値を消さないように）
+      const toastId = `grid-save:${key}`
       toast.success(`${name}を保存しました`, {
+        id: toastId,
         action: {
           label: "元に戻す",
           onClick: () =>

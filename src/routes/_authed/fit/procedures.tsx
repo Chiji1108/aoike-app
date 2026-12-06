@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { createColumnHelper, useTable, type ColumnSizingState, type ColumnVisibilityState, type SortingState } from "@tanstack/react-table"
+import { createColumnHelper, useTable, type ColumnVisibilityState, type SortingState } from "@tanstack/react-table"
 import { Columns3, Plus, Search, Sun } from "lucide-react"
 import { z } from "zod"
 import { AppShell, FIT } from "@/components/app-shell"
@@ -8,6 +8,7 @@ import { AlertText } from "@/components/fit/alert-text"
 import { StatusBadge } from "@/components/fit/status-badge"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
 import { GridEmpty, GridHelp, GridTitle, GridToolbar } from "@/components/table/grid-page"
+import { useStoredColumnSizing } from "@/components/table/use-column-sizing"
 import { MAX_WIDTH, MIN_WIDTH } from "@/components/table/resize-handle"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -151,7 +152,7 @@ function ProceduresPage() {
   const [builder, setBuilder] = useState("")
   const [sorting, setSorting] = useState<SortingState>([{ id: "number", desc: true }])
   const [columnVisibility, setColumnVisibility] = useStoredState<ColumnVisibilityState>("fit-procedure-columns", {})
-  const [columnSizing, setColumnSizing] = useStoredState<ColumnSizingState>("fit-procedure-widths", {})
+  const [columnSizing, onColumnSizingChange] = useStoredColumnSizing("fit-procedure-widths")
 
   const builders = useMemo(() => [...new Set(rows.map((r) => r.case.builder).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")), [rows])
   const counts = useMemo(() => countByStatus(rows.map((r) => r.status)), [rows])
@@ -181,7 +182,7 @@ function ProceduresPage() {
     // 列の幅は離したときに決める（引いている間は境目の線だけが動く）。幅は整数の px で覚える
     enableColumnResizing: true,
     columnResizeMode: "onEnd",
-    onColumnSizingChange: (u) => setColumnSizing((old) => Object.fromEntries(Object.entries(typeof u === "function" ? u(old) : u).map(([id, w]) => [id, Math.round(w)]))),
+    onColumnSizingChange,
     state: { sorting, columnVisibility, columnSizing },
   })
   const shown = table.getRowModel().rows

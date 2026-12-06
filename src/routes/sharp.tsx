@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
-import { createColumnHelper, useTable, type ColumnSizingState, type SortingState } from "@tanstack/react-table"
+import { createColumnHelper, useTable, type SortingState } from "@tanstack/react-table"
 import { Building2, Download, Ellipsis, FlaskConical, Monitor, Pencil, RotateCcw, Search, Sun } from "lucide-react"
 import { toast } from "sonner"
 import { AppShell, SHARP } from "@/components/app-shell"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
 import { GridEmpty, GridHelp, GridTitle, GridToolbar, ViewTabs } from "@/components/table/grid-page"
+import { useStoredColumnSizing } from "@/components/table/use-column-sizing"
 import { MAX_WIDTH, MIN_WIDTH } from "@/components/table/resize-handle"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -30,7 +31,6 @@ import {
 import { WEEKLY_DATE_COLUMNS } from "@/lib/fit/weekly"
 import { todayIso } from "@/lib/period"
 import { XLSX_TYPE, saveFile } from "@/lib/save-file"
-import { useStoredState } from "@/lib/use-stored-state"
 import { cn } from "@/lib/utils"
 import { getSessionFn } from "@/server/session"
 import { resetFitDemoFn } from "@/server/fit-db"
@@ -124,7 +124,7 @@ function SharpPage() {
   const [query, setQuery] = useState("")
   const [view, setView] = useState<SharpView>("open")
   const [sorting, setSorting] = useState<SortingState>([{ id: "number", desc: true }])
-  const [columnSizing, setColumnSizing] = useStoredState<ColumnSizingState>("sharp-widths", {})
+  const [columnSizing, onColumnSizingChange] = useStoredColumnSizing("sharp-widths")
 
   const counts = useMemo(() => Object.fromEntries(SHARP_VIEWS.map((v) => [v, rows.filter((r) => inSharpView(v, r)).length])) as Record<SharpView, number>, [rows])
   const needle = query.trim().toLowerCase()
@@ -142,7 +142,7 @@ function SharpPage() {
     onSortingChange: setSorting,
     enableColumnResizing: true,
     columnResizeMode: "onEnd",
-    onColumnSizingChange: (u) => setColumnSizing((old) => Object.fromEntries(Object.entries(typeof u === "function" ? u(old) : u).map(([id, w]) => [id, Math.round(w)]))),
+    onColumnSizingChange,
     state: { sorting, columnSizing },
   })
   const shown = table.getRowModel().rows
@@ -208,15 +208,15 @@ function SharpPage() {
             {shown.map(({ original: r }) => (
               <li key={r.id} className="grid gap-1 rounded-xl border bg-card p-3 text-sm">
                 <span className="flex items-center gap-2">
-                  <span className="font-medium num">{r.values[2]}</span>
-                  <span className="text-xs text-muted-foreground">{r.values[0]}</span>
+                  <span className="font-medium num">{sharpValue(r.values, "number")}</span>
+                  <span className="text-xs text-muted-foreground">{sharpValue(r.values, "kind")}</span>
                   <span className="ml-auto">
                     <StageBadge values={r.values} />
                   </span>
                 </span>
-                <span className="font-medium">{r.values[1]}</span>
-                <span className="text-xs text-muted-foreground num">{r.values[3] ?? "共通ID まだ無し"}</span>
-                {r.values[13] && <span className="text-xs text-red-700 dark:text-red-400">{r.values[13]}</span>}
+                <span className="font-medium">{sharpValue(r.values, "name")}</span>
+                <span className="text-xs text-muted-foreground num">{sharpValue(r.values, "commonId") ?? "共通ID まだ無し"}</span>
+                {sharpValue(r.values, "defects") && <span className="text-xs text-red-700 dark:text-red-400">{sharpValue(r.values, "defects")}</span>}
               </li>
             ))}
           </ul>
@@ -228,7 +228,7 @@ function SharpPage() {
             editableColumns={WRITABLE_COLUMNS}
             rawOf={(r, c) => (isSharpWritable(c) ? sharpValue(r.values, c) : null)}
             save={(r, c, value) => (isSharpWritable(c) ? saveSharpCellFn({ data: { id: r.id, column: c, value: value ?? "" } }) : Promise.resolve())}
-            rowLabel={(r) => r.values[2] ?? ""}
+            rowLabel={(r) => sharpValue(r.values, "number") ?? ""}
             stickyColumns={STICKY_COLUMNS}
             // 書ける列はいつも色を付け、まだ空の欄は濃く（入力待ち）
             cellClassName={(r, c) => isSharpWritable(c) && (sharpNeedsInput(r.values, c) ? "bg-sky-100 dark:bg-sky-900/60" : "bg-sky-50 dark:bg-sky-950/30")}
