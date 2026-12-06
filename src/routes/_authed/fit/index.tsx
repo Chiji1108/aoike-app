@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, createFileRoute, getRouteApi, useNavigate, useRouter } from "@tanstack/react-router"
 import { createColumnHelper, useTable, type ColumnVisibilityState, type SortingState } from "@tanstack/react-table"
 import { CheckCircle2, Columns3, Search, Sun } from "lucide-react"
@@ -20,6 +20,7 @@ import { PROCEDURE_STATUSES, PROCEDURE_STATUS_LABELS, countByStatus, formatDate,
 import { PROCEDURE_KINDS, PROCEDURE_KIND_LABELS, type ProcedureKind } from "@/lib/fit/types"
 import { DEFAULT_FIT_VIEW, FIT_VIEWS, FIT_VIEW_HINTS, FIT_VIEW_LABELS, byUrgency, fitRows, inFitView, type FitRow, type FitView } from "@/lib/fit/views"
 import { todayIso } from "@/lib/period"
+import { PANEL_WIDTH, clampPanelWidth } from "@/lib/panel-width"
 import { useStoredState } from "@/lib/use-stored-state"
 import { cn } from "@/lib/utils"
 import { getCasePageFn, updateCaseFn, updateProcedureFn, type listProceduresFn } from "@/server/fit-fns"
@@ -190,11 +191,13 @@ function CasesPage() {
   const shown = table.getRowModel().rows
   const alertsById = useMemo(() => new Map(rows.map((r) => [r.id, r.alerts])), [rows])
   const openCase = search.case
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [panelWidth, setPanelWidth] = useStoredState<number>("fit-case-panel-width", PANEL_WIDTH.default)
   const closeCase = () => void navigate({ search: (s) => ({ ...s, case: undefined }) })
   const filtered = !!(search.status || search.kind || builder || needle)
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div ref={rowRef} className="flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <GridToolbar>
           <GridTitle>{FIT_VIEW_LABELS[view]}</GridTitle>
@@ -323,16 +326,80 @@ function CasesPage() {
         )}
       </div>
       {openCase && (
-        <CasePanel
-          key={openCase}
-          page={casePage}
-          alertsOf={(id) => alertsById.get(id) ?? []}
-          onClose={closeCase}
-          onChanged={() => void router.invalidate()}
-          className="fixed inset-0 top-14 z-40 border-l md:static md:z-auto md:w-[min(40rem,50%)] md:shrink-0 md:shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)]"
-        />
+        // 広い画面では表の右に並べ、左の縁を引いて幅を変えられる。狭い画面では画面いっぱい
+        <div className="relative md:flex md:w-(--panel-w) md:max-w-[70%] md:shrink-0 md:flex-col" style={{ "--panel-w": `${panelWidth}px` } as React.CSSProperties}>
+          <PanelResizeEdge width={panelWidth} onChange={setPanelWidth} containerRef={rowRef} />
+          <CasePanel
+            key={openCase}
+            page={casePage}
+            alertsOf={(id) => alertsById.get(id) ?? []}
+            onClose={closeCase}
+            onChanged={() => void router.invalidate()}
+            className="fixed inset-0 top-14 z-40 border-l md:static md:z-auto md:min-h-0 md:flex-1 md:shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)]"
+          />
+        </div>
       )}
     </div>
+  )
+}
+
+/**
+ * 案件の枠の左の縁。引くと枠の幅が変わる（離したときに覚える）。矢印キーでも変えられ、ダブルクリックで元の幅に戻す
+ */
+function PanelResizeEdge({ width, onChange, containerRef }: { width: number; onChange: (w: number) => void; containerRef: React.RefObject<HTMLDivElement | null> }) {
+  const [dragging, setDragging] = useState(false)
+  const clamp = (w: number) => clampPanelWidth(w, containerRef.current?.clientWidth ?? window.innerWidth)
+  const panelOf = (el: HTMLElement) => el.parentElement as HTMLElement
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault()
+    const edge = e.currentTarget
+    const panel = panelOf(edge)
+    const right = panel.getBoundingClientRect().right
+    edge.setPointerCapture(e.pointerId)
+    setDragging(true)
+    let next = width
+    // 引いている間は、枠の幅だけを直接変える（表を描き直さない）
+    const move = (ev: PointerEvent) => {
+      next = clamp(right - ev.clientX)
+      panel.style.setProperty("--panel-w", `${next}px`)
+    }
+    const up = () => {
+      edge.removeEventListener("pointermove", move)
+      edge.removeEventListener("pointerup", up)
+      edge.removeEventListener("pointercancel", up)
+      setDragging(false)
+      onChange(next)
+    }
+    edge.addEventListener("pointermove", move)
+    edge.addEventListener("pointerup", up)
+    edge.addEventListener("pointercancel", up)
+  }
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="案件の枠の幅"
+      aria-valuenow={width}
+      aria-valuemin={PANEL_WIDTH.min}
+      tabIndex={0}
+      title="引くと幅を変えられます（ダブルクリックで元の幅）"
+      onPointerDown={onPointerDown}
+      onDoubleClick={() => onChange(PANEL_WIDTH.default)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault()
+          onChange(clamp(width + (e.key === "ArrowLeft" ? PANEL_WIDTH.step : -PANEL_WIDTH.step)))
+        }
+      }}
+      className={cn(
+        "group absolute inset-y-0 -left-1.5 z-30 hidden w-3 cursor-col-resize touch-none outline-none md:block",
+        "after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-transparent after:transition-colors hover:after:bg-brand/50 focus-visible:after:bg-brand",
+        dragging && "after:bg-brand",
+      )}
+      data-testid="fit-case-panel-resize"
+    />
   )
 }
 
