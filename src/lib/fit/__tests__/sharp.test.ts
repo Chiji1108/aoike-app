@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { SHARP_CELLS, SHARP_COLUMN_IDS, SHARP_WRITABLE, inSharpView, sharpCanWrite, sharpStage, sharpValue } from "../sharp"
+import { SHARP_CELLS, SHARP_COLUMN_IDS, SHARP_HEADERS, SHARP_WRITABLE, inSharpView, isSharpWritable, sharpNeedsInput, sharpStage, sharpValue } from "../sharp"
 import { WEEKLY_COLUMNS, type WeeklyValues } from "../weekly"
 
 const values = (patch: Partial<Record<(typeof SHARP_COLUMN_IDS)[number], string | null>>): WeeklyValues =>
@@ -14,15 +14,23 @@ describe("SHARP 用の画面", () => {
     expect(WEEKLY_COLUMNS[SHARP_COLUMN_IDS.indexOf("builder")]).toBe("ビルダー名")
   })
 
-  it("書けるのは共通ID・ビルダー名・事業者ID・設備ID が空のときだけ", () => {
+  it("書けるのは共通ID・ビルダー名・事業者ID・設備ID の4列。入力待ちはそのうち空のセル", () => {
+    for (const c of SHARP_WRITABLE) expect(isSharpWritable(c)).toBe(true)
+    expect(isSharpWritable("applicationId")).toBe(false)
+    expect(isSharpWritable("name")).toBe(false)
     const empty = values({ commonId: null, builder: null, businessId: null, facilityId: null, applicationId: null, name: null })
-    for (const c of SHARP_WRITABLE) expect(sharpCanWrite(empty, c)).toBe(true)
-    // 書ける列でない（申請ID・顧客名）は空でも書けない
-    expect(sharpCanWrite(empty, "applicationId")).toBe(false)
-    expect(sharpCanWrite(empty, "name")).toBe(false)
-    // 入っている値は変えられない
+    for (const c of SHARP_WRITABLE) expect(sharpNeedsInput(empty, c)).toBe(true)
+    expect(sharpNeedsInput(empty, "applicationId")).toBe(false)
     const filled = values({})
-    for (const c of SHARP_WRITABLE) expect(sharpCanWrite(filled, c)).toBe(false)
+    for (const c of SHARP_WRITABLE) expect(sharpNeedsInput(filled, c)).toBe(false)
+    // 空にもできる
+    for (const c of SHARP_WRITABLE) expect(SHARP_CELLS[c].required).toBeFalsy()
+  })
+
+  it("画面の見出しは「貴社」（Excel では青池事務所のこと）を「青池」にする", () => {
+    expect(SHARP_HEADERS[SHARP_COLUMN_IDS.indexOf("number")]).toBe("青池\n管理番号")
+    expect(SHARP_HEADERS.some((h) => h.includes("貴社"))).toBe(false)
+    expect(WEEKLY_COLUMNS[SHARP_COLUMN_IDS.indexOf("number")]).toBe("貴社\n管理番号")
   })
 
   it("書ける列は、案件か手続の同じ名前の項目に保存する", () => {

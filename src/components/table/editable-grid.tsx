@@ -65,13 +65,16 @@ export type EditableGridProps<T extends RowData> = {
  * Enter で決めて下へ、Tab で決めて右へ、Escape でやめる。Delete で空にする。直せないセルの Enter は、中のリンクを開く。
  * 表は1つの Tab の止まり場所（中は矢印で動く）。見出しで並べ替え、見出しの右端で列の幅を変える。
  * 表は親の残りの高さいっぱいに広がり（親は縦に並べる flex）、中でスクロールする。見出しの行は上に、stickyColumns は左に貼り付く。
- * 直せるセルは、マウスを乗せる・選ぶと鉛筆の印が出る
+ * 直せる列は見出しに鉛筆の印、直せるセルはマウスを乗せる・選ぶと鉛筆の印が出る。選んでいるセルをもう一度押しても直せる。
+ * 保存したら「保存しました」と出し、そこから元に戻せる。保存できなかったセルは赤く縁取り、マウスを乗せると理由が出る
  */
 export function EditableGrid<T extends RowData>({ table, rows, label, specOf, editableColumns, rawOf, save: saveValue, rowLabel, stickyColumns = [], cellClassName, testIds = {} }: EditableGridProps<T>) {
   const router = useRouter()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<At | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
+  /** 保存できなかったセル → 理由（直して保存できたら消す） */
+  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map())
   /** 保存している間に見せる値（セル → 入れた値） */
   const [pending, setPending] = useState<ReadonlyMap<string, string | null>>(new Map())
   const visible = table.getVisibleLeafColumns()
@@ -107,6 +110,15 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
     return r === undefined ? undefined : specOf(r, at.col)
   }
 
+  function clearError(key: string) {
+    setErrors((m) => {
+      if (!m.has(key)) return m
+      const next = new Map(m)
+      next.delete(key)
+      return next
+    })
+  }
+
   function startEdit(at: At, draft?: string) {
     const r = rowOf(at.row)
     if (r === undefined || !specOf(r, at.col)) return
@@ -121,19 +133,32 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
     if (r === undefined || !spec) return
     const column = visible.find((c) => c.id === at.col)
     const name = `${rowLabel(r)} の${column ? headerText(column) : at.col}`
-    const parsed = parseCell(spec, input)
-    if (!parsed.ok) {
-      toast.error(`${name}：${parsed.message}`)
-      return
-    }
-    if (sameCell(parsed.value, rawOf(r, at.col))) return
     const key = cellKey(at)
+    const fail = (message: string) => {
+      setErrors((m) => new Map(m).set(key, message))
+      toast.error(`${name}：${message}`)
+    }
+    const parsed = parseCell(spec, input)
+    if (!parsed.ok) return fail(parsed.message)
+    const before = rawOf(r, at.col)
+    if (sameCell(parsed.value, before)) return clearError(key)
     setPending((m) => new Map(m).set(key, parsed.value))
     try {
       await saveValue(r, at.col, parsed.value)
       await router.invalidate()
+      clearError(key)
+      toast.success(`${name}を保存しました`, {
+        action: {
+          label: "元に戻す",
+          onClick: () =>
+            void saveValue(r, at.col, before)
+              .then(() => router.invalidate())
+              .then(() => toast.success(`${name}を元に戻しました`))
+              .catch((e: unknown) => toast.error(`${name}：${errorMessage(e)}`)),
+        },
+      })
     } catch (e) {
-      toast.error(`${name}：${errorMessage(e)}`)
+      fail(errorMessage(e))
     } finally {
       setPending((m) => {
         const next = new Map(m)
@@ -210,7 +235,12 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                     <button type="button" className="inline-flex items-end gap-1 text-left font-medium hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
                       <span className="whitespace-pre-line">
                         <table.FlexRender header={h} />
-                        {editableColumns.has(h.column.id) && <span className="sr-only">（直せる）</span>}
+                        {editableColumns.has(h.column.id) && (
+                          <>
+                            <Pencil aria-hidden className="ml-1 inline size-3 align-[-1px] text-brand" />
+                            <span className="sr-only">（直せる）</span>
+                          </>
+                        )}
                       </span>
                       {sorted === "asc" ? <ArrowUp className="size-3 shrink-0" /> : sorted === "desc" ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUpDown className="size-3 shrink-0 opacity-40" />}
                     </button>
@@ -223,13 +253,14 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row.id} className="border-0 hover:bg-transparent" data-testid={testIds.row}>
+            <TableRow key={row.id} className="group/row border-0 hover:bg-transparent" data-testid={testIds.row}>
               {row.getVisibleCells().map((cell) => {
                 const at = { row: row.id, col: cell.column.id }
                 const spec = specOf(row.original, at.col)
                 const isActive = activeShown?.row === at.row && activeShown.col === at.col
                 const isEditing = editing?.row === at.row && editing.col === at.col
                 const key = cellKey(at)
+                const error = errors.get(key)
                 return (
                   <TableCell
                     key={cell.id}
@@ -244,6 +275,15 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                     onFocus={(e) => {
                       if (e.target === e.currentTarget) setActive(at)
                     }}
+                    title={error}
+                    aria-invalid={error ? true : undefined}
+                    // 選んでいるセルをもう一度押したら直す（Excel・Airtable と同じ手の動き）
+                    onMouseDown={(e) => {
+                      if (document.activeElement === e.currentTarget && spec && !isEditing && e.button === 0 && !(e.target instanceof HTMLElement && e.target.closest("a"))) {
+                        e.preventDefault()
+                        startEdit(at)
+                      }
+                    }}
                     onDoubleClick={() => spec && startEdit(at)}
                     onKeyDown={(e) => {
                       if (e.target === e.currentTarget) onCellKeyDown(e, at)
@@ -252,7 +292,10 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                       "group/cell border-b px-2 py-1.5 align-top text-xs whitespace-normal break-words outline-none",
                       spec && "cursor-cell",
                       stickyClass(at.col) ? [stickyClass(at.col), "z-10 bg-card"] : "relative",
+                      // マウスを乗せた行に色を重ねる（セルの色の上に重ねるので、直せるセルの色も見える）
+                      "group-hover/row:bg-[image:linear-gradient(color-mix(in_oklab,var(--color-foreground)_5%,transparent),color-mix(in_oklab,var(--color-foreground)_5%,transparent))]",
                       isActive && "shadow-[inset_0_0_0_2px_var(--color-ring)]",
+                      error && "shadow-[inset_0_0_0_2px_var(--color-destructive)]",
                       isEditing && "p-0",
                       cellClassName?.(row.original, at.col),
                     )}
@@ -291,6 +334,9 @@ function CellInput({ spec, value, onChange, onDone }: { spec: CellSpec; value: s
     onDone(commit, then)
   }
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
+    // 日本語入力の変換中のキー（確定の Enter・取り消しの Escape など）は、変換のためのもの。保存ややめるには使わない
+    // （Safari は確定の Enter で isComposing が false になるので、keyCode 229 も見る）
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === "Enter") {
       e.preventDefault()
       finish(true, { key: e.shiftKey ? "ArrowUp" : "ArrowDown", shift: false })

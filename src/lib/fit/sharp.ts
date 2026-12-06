@@ -4,8 +4,8 @@ import { WEEKLY_COLUMNS, type WeeklyValues } from "./weekly"
 
 /**
  * SHARP 用の画面（/sharp）。見せるのは週次の案件表と同じ15列だけ（住所・電話・保留の理由・請求・書類・変更の履歴は見せない）。
- * SHARP が書けるのは、マニュアルで SESJ が入れる項目のうち、まだ空のものだけ（共通ID・ビルダー名・事業者ID・設備ID）。
- * 顧客名は空にならないので書けない。事務所が入れた値は変えられない（直すときは事務所へ連絡してもらう）
+ * SHARP が書けるのは、マニュアルで SESJ が入れる項目（共通ID・ビルダー名・事業者ID・設備ID）。もともと SHARP 側の情報なので、
+ * 空でも入っていても直せ、空にもできる（変更の履歴に「SHARP」として残るので、事務所はあとから確かめて戻せる）
  */
 
 /** 案件表の列の id（WEEKLY_COLUMNS と同じ並び） */
@@ -29,6 +29,12 @@ export const SHARP_COLUMN_IDS = [
 
 export type SharpColumnId = (typeof SHARP_COLUMN_IDS)[number]
 
+/**
+ * 画面の見出し。案件表の Excel の見出しは SHARP から見た言葉で「貴社」＝青池事務所だが、この画面では「貴社」＝ SHARP 様と呼ぶので、
+ * 取り違えないよう「青池」に書き換える（Excel の見出しは変えない）
+ */
+export const SHARP_HEADERS: readonly string[] = WEEKLY_COLUMNS.map((h) => h.replace("貴社", "青池"))
+
 /** SHARP が書ける列 */
 export const SHARP_WRITABLE = ["commonId", "builder", "businessId", "facilityId"] as const satisfies readonly SharpColumnId[]
 export type SharpWritable = (typeof SHARP_WRITABLE)[number]
@@ -36,10 +42,10 @@ export type SharpWritable = (typeof SHARP_WRITABLE)[number]
 /** 書ける列の、保存する先と入力の決まり（上限はサーバーと同じ） */
 export type SharpCell = CellSpec & ({ target: "case"; field: "commonId" | "builder" } | { target: "procedure"; field: "businessId" | "facilityId" })
 export const SHARP_CELLS: Record<SharpWritable, SharpCell> = {
-  commonId: { target: "case", field: "commonId", kind: "text", required: true, max: 30 },
-  builder: { target: "case", field: "builder", kind: "text", required: true, max: 100 },
-  businessId: { target: "procedure", field: "businessId", kind: "text", required: true, max: 50 },
-  facilityId: { target: "procedure", field: "facilityId", kind: "text", required: true, max: 50 },
+  commonId: { target: "case", field: "commonId", kind: "text", max: 30 },
+  builder: { target: "case", field: "builder", kind: "text", max: 100 },
+  businessId: { target: "procedure", field: "businessId", kind: "text", max: 50 },
+  facilityId: { target: "procedure", field: "facilityId", kind: "text", max: 50 },
 }
 
 export const isSharpWritable = (col: string): col is SharpWritable => (SHARP_WRITABLE as readonly string[]).includes(col)
@@ -47,8 +53,8 @@ export const isSharpWritable = (col: string): col is SharpWritable => (SHARP_WRI
 /** その列の値（案件表の値から） */
 export const sharpValue = (values: WeeklyValues, col: SharpColumnId) => values[SHARP_COLUMN_IDS.indexOf(col)] ?? null
 
-/** このセルを SHARP が書けるか（書ける列で、まだ空） */
-export const sharpCanWrite = (values: WeeklyValues, col: string) => isSharpWritable(col) && sharpValue(values, col) === null
+/** SHARP の入力を待っているセルか（書ける列で、まだ空） */
+export const sharpNeedsInput = (values: WeeklyValues, col: string) => isSharpWritable(col) && sharpValue(values, col) === null
 
 /** 案件表の絞り込み（画面の上のタブ） */
 export const SHARP_VIEWS = ["open", "todo", "defects", "all"] as const
@@ -63,7 +69,7 @@ export function inSharpView(view: SharpView, row: SharpRow): boolean {
     case "open":
       return !row.finished
     case "todo":
-      return !row.finished && SHARP_WRITABLE.some((c) => sharpCanWrite(row.values, c))
+      return !row.finished && SHARP_WRITABLE.some((c) => sharpNeedsInput(row.values, c))
     case "defects":
       return sharpValue(row.values, "defects") !== null
     case "all":

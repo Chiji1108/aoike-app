@@ -27,14 +27,14 @@ export const listSharpRowsFn = createServerFn({ method: "GET" })
     return { rows, demo: sharpUsesDemo() }
   })
 
-/** SHARP が空の項目（共通ID・ビルダー名・事業者ID・設備ID）を入れる。入っている値は変えられない。変更の履歴に残る */
+/** SHARP が共通ID・ビルダー名・事業者ID・設備ID を入れる・直す・空にする。変更の履歴に残る */
 export const saveSharpCellFn = createServerFn({ method: "POST" })
   .middleware([sharpMiddleware])
   .validator(
     z.object({
       id: z.string().min(1).max(64),
       column: z.enum(SHARP_WRITABLE),
-      value: z.string().trim().min(1, "空にはできません").max(100),
+      value: z.string().trim().max(100),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -44,10 +44,10 @@ export const saveSharpCellFn = createServerFn({ method: "POST" })
     const procedure = await store.getProcedure(db, data.id)
     const fitCase = procedure && (await store.getCase(db, procedure.caseId))
     if (!procedure || !fitCase) throw new Error("手続が見つかりません")
-    const current = cell.target === "case" ? fitCase[cell.field] : procedure[cell.field]
-    if (current) throw new Error("すでに入っている値は、こちらでは変えられません。直すときは青池事務所へご連絡ください")
     const by = actor(context)
-    if (cell.target === "case") await store.updateCase(db, fitCase.id, { [cell.field]: data.value }, by)
+    // 空にした共通ID は NULL（まだ無い。一意の索引は NULL を比べない）。ほかは空の文字
+    if (cell.field === "commonId") await store.updateCase(db, fitCase.id, { commonId: data.value || null }, by)
+    else if (cell.target === "case") await store.updateCase(db, fitCase.id, { [cell.field]: data.value }, by)
     else await store.updateProcedure(db, procedure.id, { [cell.field]: data.value }, by)
   })
 
