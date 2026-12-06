@@ -2,7 +2,8 @@ import { useState } from "react"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { Download, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { PageHeader } from "@/components/app-shell"
+import { FitPage } from "@/components/fit/fit-nav"
 import { Button } from "@/components/ui/button"
 import { FIT_NAME } from "@/lib/constants"
 import { errorMessage } from "@/lib/errors"
@@ -59,7 +60,7 @@ function WeeklyPage() {
   }
 
   return (
-    <AppShell tool={FIT}>
+    <FitPage>
       <PageHeader
         title="週次の案件表"
         description="SHARP に渡す案件表（1行＝1手続）。「全件」（進んでいる案件）と「前回からの変更」の2シートで、足した行は青、前回から変わったセルは黄色になります。完了通知を送った・中止・取下げの案件は、その回だけ載せて次の回から外します。"
@@ -131,6 +132,6 @@ function WeeklyPage() {
           </ul>
         )}
       </section>
-    </AppShell>
+    </FitPage>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
-import { Archive, BookOpen, Table2, CalendarDays, FileUp, House, KeyRound, List, LogOut, Menu, ReceiptText, ScrollText, Settings, Users, type LucideIcon } from "lucide-react"
+import { Table2, CalendarDays, KeyRound, LogOut, Menu, ScrollText, Users, type LucideIcon } from "lucide-react"
 import { BrandMark } from "@/components/brand"
 import { FitDemoBanner, FitDemoMenuItems } from "@/components/fit/demo-mode"
 import { ChangePasswordDialog } from "@/components/change-password-dialog"
@@ -16,13 +16,13 @@ import { authClient } from "@/lib/auth-client"
 import { ACCOUNTS, OFFICE_NAME, type UserRole } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
-type ToolPath = "/kintai" | "/kintai/employees" | "/csv" | "/csv/rules" | "/fit" | "/fit/procedures" | "/fit/weekly" | "/fit/settings" | "/fit/retention" | "/fit/billing" | "/fit/book" | "/sharp"
+type ToolPath = "/kintai" | "/kintai/employees" | "/csv" | "/csv/rules" | "/sharp"
 type NavItem = { to: ToolPath; label: string; icon: LucideIcon }
 /** 右上のメニューに足す項目（パスワード変更・ログアウトの上に出る） */
 type MenuItem = NavItem & { testId?: string }
 /** account はそのページを使うアカウント（左上の事務所名とログアウトの行き先。ふだんは事務所） */
-/** Banner は見出しのすぐ下に出す帯、MenuItems は右上のメニューに足す項目（どちらもそのツールのページだけ） */
-type Tool = { nav: NavItem[]; menu?: MenuItem[]; wide?: boolean; account?: UserRole; Banner?: React.ComponentType; MenuItems?: React.ComponentType }
+/** Banner は見出しのすぐ下に出す帯、MenuItems は右上のメニューに足す項目（どちらもそのツールのページだけ）。name は事務所名の横に出すツールの名前 */
+type Tool = { nav: NavItem[]; name?: string; menu?: MenuItem[]; wide?: boolean; account?: UserRole; Banner?: React.ComponentType; MenuItems?: React.ComponentType }
 
 /** 勤怠のページの切り替え */
 export const KINTAI: Tool = {
@@ -41,19 +41,10 @@ export const CSV: Tool = {
   wide: true,
 }
 
-/** FIT 申請のページの切り替え。手続の表が広いので本文の幅を広くとる */
+/** FIT 申請のページ。ページの切り替えは左のメニュー（components/fit/fit-nav.tsx）なので、見出しにはツールの名前だけ出す */
 export const FIT: Tool = {
-  nav: [
-    { to: "/fit", label: "トップ", icon: House },
-    { to: "/fit/procedures", label: "手続", icon: List },
-    { to: "/fit/weekly", label: "週次の案件表", icon: FileUp },
-    { to: "/fit/billing", label: "請求", icon: ReceiptText },
-    { to: "/fit/book", label: "事件簿", icon: BookOpen },
-  ],
-  menu: [
-    { to: "/fit/settings", label: "設定", icon: Settings, testId: "menu-fit-settings" },
-    { to: "/fit/retention", label: "書類の保存期間", icon: Archive, testId: "menu-fit-retention" },
-  ],
+  nav: [],
+  name: "FIT 申請",
   wide: true,
   Banner: FitDemoBanner,
   MenuItems: FitDemoMenuItems,
@@ -91,7 +82,7 @@ export function AppShell({
   }
 
   return (
-    <div className={fill ? "flex h-dvh flex-col" : "min-h-dvh"}>
+    <div className={fill ? "flex h-dvh flex-col print:block print:h-auto" : "min-h-dvh"}>
       <header className="no-print sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         {/* 本文が画面いっぱいなら、見出しも端から端まで（表と左右をそろえる） */}
         <div className={cn("mx-auto flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6", fill ? "max-w-none" : width)}>
@@ -99,6 +90,14 @@ export function AppShell({
             <BrandMark className="size-7" />
             <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{OFFICE_NAME}</span>
           </Link>
+          {tool?.name && (
+            <span className="flex items-center gap-2 text-[15px] font-medium text-muted-foreground" data-testid="tool-name">
+              <span aria-hidden className="text-border">
+                /
+              </span>
+              {tool.name}
+            </span>
+          )}
 
           <nav className="flex items-center gap-1">
             {nav.map(({ to, label, icon: Icon }) => (
@@ -149,7 +148,7 @@ export function AppShell({
 
       {tool?.Banner && <tool.Banner />}
 
-      <main className={cn(fill ? "relative flex min-h-0 flex-1 flex-col" : ["mx-auto px-4 pt-6 pb-16 sm:px-6 sm:pt-8", width])}>
+      <main className={cn(fill ? "relative flex min-h-0 flex-1 flex-col print:block" : ["mx-auto px-4 pt-6 pb-16 sm:px-6 sm:pt-8", width])}>
         {children}
       </main>
 

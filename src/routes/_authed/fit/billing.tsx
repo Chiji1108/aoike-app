@@ -3,7 +3,8 @@ import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-r
 import { FileSpreadsheet, Loader2, ReceiptText } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { PageHeader } from "@/components/app-shell"
+import { FitPage } from "@/components/fit/fit-nav"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -84,7 +85,7 @@ function BillingPage() {
   }
 
   return (
-    <AppShell tool={FIT}>
+    <FitPage>
       <PageHeader
         title="請求"
         description="完了通知日がその月の手続を、月末締めで SHARP に請求します。請求書は侍で作ります。"
@@ -130,7 +131,7 @@ function BillingPage() {
               {rows.map((r) => (
                 <tr key={r.id} className="border-t" data-testid="billing-row">
                   <td className="px-3 py-1.5 num">
-                    <Link to="/fit/cases/$caseId" params={{ caseId: r.caseId }} className="text-brand hover:underline">
+                    <Link to="/fit" search={{ case: r.caseId }} className="text-brand hover:underline">
                       {r.number}
                     </Link>
                   </td>
@@ -172,6 +173,6 @@ function BillingPage() {
           </Button>
         </form>
       )}
-    </AppShell>
+    </FitPage>
   )
 }
