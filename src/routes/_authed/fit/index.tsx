@@ -87,7 +87,8 @@ const columns = col.columns([
     enableHiding: false,
     cell: (c) => (
       // 表の中は矢印で動く（セルの Enter で直す）ので、リンクは Tab では回らない
-      // 右に案件が開くことが分かるよう、番号の横に印を付け、行にカーソルを乗せると濃くする
+      // 右に案件が開くことが分かるよう、番号の横に印を付け、行にカーソルを乗せると濃くする。
+      // 押せるのは文字だけでなくセル全体（リンクの ::after をセルいっぱいに広げる）
       <>
         <OpenMark caseId={c.row.original.caseId} />
         <Link
@@ -96,7 +97,7 @@ const columns = col.columns([
           search={(s) => ({ ...s, case: c.row.original.caseId })}
           tabIndex={-1}
           title="押すと右に案件が開きます"
-          className="inline-flex items-center gap-1 font-medium text-brand num hover:underline"
+          className="inline-flex items-center gap-1 font-medium text-brand num hover:underline after:absolute after:inset-0"
           data-testid="fit-number"
         >
           {c.row.original.number}
