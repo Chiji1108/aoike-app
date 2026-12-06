@@ -9,6 +9,7 @@ import { Checks } from "@/components/fit/checks"
 import { Documents } from "@/components/fit/documents"
 import { EquipmentEditor } from "@/components/fit/equipment"
 import { DateField, SelectField, optionsOf } from "@/components/fit/fields"
+import { NextStepButton, Progress } from "@/components/fit/next-step"
 import { ProcedureDialog } from "@/components/fit/procedure-dialog"
 import { StatusBadge } from "@/components/fit/status-badge"
 import { Button } from "@/components/ui/button"
@@ -17,7 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { FitCase, FitDefect, FitProcedure } from "@/db/fit-schema"
 import { errorMessage } from "@/lib/errors"
 import type { Alert } from "@/lib/fit/alerts"
-import { acceptedOnOf, bookNumber, formatDate, formatYen, statusOf } from "@/lib/fit/procedure"
+import { nextStep, progressSteps } from "@/lib/fit/next-step"
+import { bookNumber, formatDate, formatYen, statusOf } from "@/lib/fit/procedure"
 import type { Equipment } from "@/lib/fit/checks"
 import { todayIso } from "@/lib/period"
 import { APPROVAL_KINDS, CLOSE_REASON_LABELS, PROCEDURE_KIND_LABELS, SITE_ADDRESS_KIND_LABELS, type ProcedureKind } from "@/lib/fit/types"
@@ -53,11 +55,12 @@ export function CasePanel({
       className={cn("flex min-h-0 flex-col bg-background", className)}
       aria-label="案件"
       data-testid="fit-case-panel"
-      // 枠の中で Escape を押したら閉じる（入力中・ダイアログの Escape はそちらが先に使う）
+      // 枠の中で Escape を押したら閉じる（入力中・ダイアログの Escape はそちらが先に使う。
+      // ダイアログは開いても入力の位置を動かさないものがあるので、開いている間は枠を閉じない）
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented) return
         const t = e.target as HTMLElement
-        if (t.closest("input, textarea, select, [role=dialog]")) return
+        if (t.closest("input, textarea, select, [role=dialog]") || document.querySelector("[role=dialog], [role=alertdialog]")) return
         onClose()
       }}
     >
@@ -154,20 +157,19 @@ function ProcedureCard({
 }) {
   const [open, setOpen] = useState(false)
   const status = statusOf(p, defects.filter((d) => !d.resolvedOn))
-  const items: [string, string][] = [
-    ["受付日", formatDate(p.receivedOn)],
-    ["受任日", formatDate(acceptedOnOf(p))],
-    ["報酬額", formatYen(p.fee)],
-    ["申請日", formatDate(p.appliedOn)],
-    ["申請ID", p.applicationId],
-    [p.kind === "new" ? "認定日" : "完了日", formatDate(p.approvedOn)],
-    ["設備ID", p.facilityId],
-    ["事業者ID", p.businessId],
-    ["完了通知日", formatDate(p.completedOn)],
-    ["請求書発行日", formatDate(p.invoicedOn)],
-    ["入金日", formatDate(p.paidOn)],
-    ...(APPROVAL_KINDS.has(p.kind) ? ([["認定通知書", p.noticeSaved ? "保存済み" : "未保存"]] as [string, string][]) : []),
-  ]
+  const step = nextStep(p.kind, status)
+  // 進み具合の印に出ない欄は、入っているものだけ並べる（認定通知書は認定のある手続なら、まだでも出す）
+  const items = (
+    [
+      ["報酬額", formatYen(p.fee)],
+      ["申請ID", p.applicationId],
+      ["設備ID", p.facilityId],
+      ["事業者ID", p.businessId],
+      ["請求書番号", p.invoiceNumber],
+      ["印鑑証明の発行日", formatDate(p.sealCertIssuedOn)],
+      ...(APPROVAL_KINDS.has(p.kind) ? [["認定通知書", p.noticeSaved ? "保存済み" : "未保存"]] : []),
+    ] as [string, string][]
+  ).filter(([, value]) => value)
   return (
     <article className="grid gap-4 rounded-2xl border bg-card p-5" data-testid="fit-procedure">
       <header className="flex flex-wrap items-center gap-3">
@@ -178,10 +180,13 @@ function ProcedureCard({
         <StatusBadge status={status} />
         {p.closeReason && <span className="text-xs text-muted-foreground">{CLOSE_REASON_LABELS[p.closeReason]}</span>}
         {p.onHold && p.holdReason && <span className="text-xs text-amber-700 dark:text-amber-400">保留：{p.holdReason}</span>}
-        <Button variant="outline" size="sm" className="ml-auto" onClick={() => setOpen(true)} data-testid="fit-procedure-edit">
-          <Pencil />
-          直す
-        </Button>
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-testid="fit-procedure-edit">
+            <Pencil />
+            直す
+          </Button>
+          {step && <NextStepButton key={status} procedure={p} step={step} onSaved={onChanged} />}
+        </div>
       </header>
       {alerts.length > 0 && (
         <div className="grid gap-1 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40" data-testid="fit-procedure-alerts">
@@ -190,14 +195,17 @@ function ProcedureCard({
           ))}
         </div>
       )}
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-        {items.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="num">{value || "—"}</dd>
-          </div>
-        ))}
-      </dl>
+      <Progress steps={progressSteps(p)} ended={!!p.closeReason} />
+      {items.length > 0 && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+          {items.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="break-words num">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {p.note && <p className="text-sm whitespace-pre-wrap text-muted-foreground">{p.note}</p>}
       <Documents procedureId={p.id} kind={p.kind} sharedOwnership={fitCase.sharedOwnership} files={files} onChanged={onChanged} />
       {APPROVAL_KINDS.has(p.kind) && <Checks key={JSON.stringify(p.checks)} procedure={p} source={{ ...p, case: fitCase, equipment, docTypes: new Set(files.filter((f) => !f.deletedAt && !f.purgedAt).map((f) => f.docType)) }} onChanged={onChanged} />}
