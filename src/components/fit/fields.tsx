@@ -42,11 +42,11 @@ export function TextField({
 }
 
 /** 日付（YYYY-MM-DD。空は未入力） */
-export function DateField({ value, onChange, ...common }: Common & { value: string; onChange: (v: string) => void }) {
+export function DateField({ value, onChange, required, ...common }: Common & { value: string; onChange: (v: string) => void; required?: boolean }) {
   const id = useId()
   return (
-    <Field {...common} htmlFor={id}>
-      <Input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} className="h-9 num" data-testid={common.testId} />
+    <Field {...common} htmlFor={id} required={required}>
+      <Input id={id} type="date" value={value} required={required} onChange={(e) => onChange(e.target.value)} className="h-9 num" data-testid={common.testId} />
     </Field>
   )
 }
