@@ -2,7 +2,8 @@ import { useState } from "react"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { PageHeader } from "@/components/app-shell"
+import { FitPage } from "@/components/fit/fit-nav"
 import { intOrNull } from "@/components/fit/fields"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -74,7 +75,7 @@ function SettingsPage() {
 
   const last = draft.feeTables.at(-1)
   return (
-    <AppShell tool={FIT}>
+    <FitPage>
       <PageHeader title="設定" description="報酬表・年度の受付締切・期限の注意の日数。変えたら保存してください。" />
       <form onSubmit={save} className="grid max-w-4xl gap-8">
         <section className="grid gap-3">
@@ -217,6 +218,6 @@ function SettingsPage() {
           </Button>
         </div>
       </form>
-    </AppShell>
+    </FitPage>
   )
 }

@@ -2,7 +2,8 @@ import { useMemo } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { FileSpreadsheet, Printer } from "lucide-react"
 import { z } from "zod"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { PageHeader } from "@/components/app-shell"
+import { FitPage } from "@/components/fit/fit-nav"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import { FIT_NAME, OFFICE_NAME } from "@/lib/constants"
@@ -58,7 +59,7 @@ function BookPage() {
   }
 
   return (
-    <AppShell tool={FIT}>
+    <FitPage>
       <div className="no-print">
         <PageHeader
           title="事件簿"
@@ -121,7 +122,7 @@ function BookPage() {
                 {rows.map((r) => (
                   <tr key={r.id} className="border-t break-inside-avoid" data-testid="book-row">
                     <td className="px-2 py-1.5 num whitespace-nowrap">
-                      <Link to="/fit/cases/$caseId" params={{ caseId: r.caseId }} className="text-brand hover:underline print:text-black print:no-underline">
+                      <Link to="/fit" search={{ case: r.caseId }} className="text-brand hover:underline print:text-black print:no-underline">
                         {r.number}
                       </Link>
                     </td>
@@ -139,6 +140,6 @@ function BookPage() {
           </div>
         )}
       </div>
-    </AppShell>
+    </FitPage>
   )
 }

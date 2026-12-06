@@ -2,7 +2,8 @@ import { useState } from "react"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { PageHeader } from "@/components/app-shell"
+import { FitPage } from "@/components/fit/fit-nav"
 import { CaseFields, caseInput, caseValues, type CaseValues } from "@/components/fit/case-fields"
 import { DateField, SelectField, optionsOf } from "@/components/fit/fields"
 import { Button } from "@/components/ui/button"
@@ -32,7 +33,7 @@ function NewCasePage() {
     try {
       const { caseId } = await createCaseFn({ data: { fitCase: caseInput(values), kind, receivedOn } })
       toast.success("受け付けました")
-      await router.navigate({ to: "/fit/cases/$caseId", params: { caseId } })
+      await router.navigate({ to: "/fit", search: { case: caseId } })
     } catch (err) {
       toast.error(errorMessage(err))
       setSaving(false)
@@ -40,8 +41,8 @@ function NewCasePage() {
   }
 
   return (
-    <AppShell tool={FIT}>
-      <PageHeader title="申込を受け付ける" description="申込書の内容を入れます。足りないところはあとから案件の画面で直せます。" />
+    <FitPage>
+      <PageHeader title="申込を受け付ける" description="申込書の内容を入れます。足りないところはあとから案件の枠で直せます。" />
       <form onSubmit={submit} className="grid max-w-3xl gap-8">
         <section className="grid gap-3 rounded-2xl border bg-card p-5 sm:grid-cols-2">
           <SelectField label="申請区分" value={kind} onChange={(v) => v && setKind(v)} options={optionsOf(PROCEDURE_KIND_LABELS)} testId="fit-kind" />
@@ -58,6 +59,6 @@ function NewCasePage() {
           </Button>
         </div>
       </form>
-    </AppShell>
+    </FitPage>
   )
 }

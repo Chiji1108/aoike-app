@@ -5,7 +5,7 @@ import { sealExpiryOf } from "../src/lib/fit/alerts"
 import { addMonths, daysBetween } from "../src/lib/period"
 import { open } from "./helpers"
 
-/** 申込を受け付け、案件の画面に移るまで待つ。共通ID・氏名は毎回違うもの（前の実行がローカルの D1 に残っていても混ざらない） */
+/** 申込を受け付け、案件の枠（表の右）が開くまで待つ。共通ID・氏名は毎回違うもの（前の実行がローカルの D1 に残っていても混ざらない） */
 async function receive(page: Page, { commonId, name, receivedOn = "2026-11-02" }: { commonId: string; name: string; receivedOn?: string }) {
   await open(page, "/fit")
   await page.getByTestId("fit-new").click()
@@ -48,12 +48,12 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
   await receive(page, { commonId, name })
   const number = (await page.getByTestId("fit-procedure-number").textContent())!
   expect(number).toMatch(/^F8-\d{4}$/)
-  await expect(page.getByTestId("fit-status")).toHaveText("受付")
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("受付")
 
   await editProcedure(page, async (p) => {
     await p.getByTestId("proc-poa").fill("2026-11-05")
   })
-  await expect(page.getByTestId("fit-status")).toHaveText("受任・準備中")
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("受任・準備中")
   await expect(page.getByTestId("fit-procedure")).toContainText("11,000円")
   await expect(page.getByTestId("fit-procedure")).toContainText("2026/11/5")
 
@@ -62,8 +62,8 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
   await page.getByTestId("defect-save").click()
   await expect(page.getByTestId("defect-row")).toContainText("委任状の押印漏れ")
 
-  // 一覧：共通ID で探すと、この手続の行に不備が出る
-  await open(page, "/fit/procedures")
+  // 案件の表（すべて）：共通ID で探すと、この手続の行に不備が出る
+  await open(page, "/fit?view=all")
   await page.getByTestId("fit-search").fill(commonId)
   const row = page.getByTestId("fit-row")
   await expect(row).toHaveCount(1)
@@ -83,7 +83,7 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
   await expect(page.getByTestId("weekly-row").filter({ hasText: commonId })).toHaveCount(0)
 
   // 申請して不備を解決すると、申請日・申請ID・不備内容のセルが変わった印になる
-  await open(page, "/fit/procedures")
+  await open(page, "/fit?view=all")
   await page.getByTestId("fit-search").fill(commonId)
   await page.getByTestId("fit-number").click()
   await page.getByTestId("defect-resolve").click()
@@ -92,7 +92,7 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
     await p.getByTestId("proc-applied").fill("2026-11-10")
     await p.getByTestId("proc-application-id").fill(`A-${stamp}`)
   })
-  await expect(page.getByTestId("fit-status")).toHaveText("申請中")
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("申請中")
 
   await open(page, "/fit/weekly")
   const changedRow = page.getByTestId("weekly-row").filter({ hasText: commonId })
@@ -120,7 +120,7 @@ test("FIT: 認定通知書を保存するまで完了通知日を入れられな
   await expect(page.getByText("認定通知書を保存してから")).toBeVisible()
   await page.getByTestId("proc-notice-saved").click()
   await page.getByTestId("proc-save").click()
-  await expect(page.getByTestId("fit-status")).toHaveText("完了通知済")
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("完了通知済")
 
   await open(page, "/fit")
   await page.getByTestId("fit-new").click()
@@ -145,7 +145,7 @@ function shifted({ days = 0, months = 0 }: { days?: number; months?: number }) {
   return d.toISOString().slice(0, 10)
 }
 
-test("FIT: トップに期限が近いもの（印鑑証明）と住所確定待ちが出る。注意の日数は設定で変えられる", async ({ page }) => {
+test("FIT: 「対応が要る」に期限が近いもの（印鑑証明）が、「住所確定待ち」に地番の認定が出る。注意の日数は設定で変えられる", async ({ page }) => {
   const stamp = Date.now()
   const name = `見本 次郎${stamp}`
   await receive(page, { commonId: `CP${stamp}`, name, receivedOn: shifted({}) })
@@ -160,21 +160,22 @@ test("FIT: トップに期限が近いもの（印鑑証明）と住所確定待
   })
   const number = (await page.getByTestId("fit-procedure-number").textContent())!
 
+  // はじめに開く「対応が要る」に、この手続の行が注意つきで出る
   await open(page, "/fit")
-  const alert = page.getByTestId("fit-alerts").getByRole("link").filter({ hasText: number })
+  const alert = page.getByTestId("fit-row").filter({ hasText: number })
   await expect(alert.getByTestId("fit-alert")).toHaveAttribute("data-kind", "seal")
   await expect(alert.getByTestId("fit-alert")).toHaveAttribute("data-level", "warn")
   await expect(alert).toContainText(`あと${left}日`)
-  // 件数から一覧を開くと、その状況で絞り込まれる
-  await page.getByTestId("fit-count-received").click()
-  await expect(page).toHaveURL(/\/fit\/procedures\?status=received/)
-  await expect(page.getByTestId("fit-status-filter")).toHaveValue("received")
+  // 左のメニューで見方を変え、状況で絞り込める（URL に残る）
+  await page.getByTestId("fit-view-open").click()
+  await page.getByTestId("fit-status-filter").selectOption("received")
+  await expect(page).toHaveURL(/\/fit\?view=open&status=received/)
 
   // 注意の日数を3日にすると出なくなる（途中で落ちても、ローカルの設定は元の14日に戻す）
   try {
     await saveSealWarnDays(page, "3")
     await open(page, "/fit")
-    await expect(page.getByTestId("fit-alerts").getByRole("link").filter({ hasText: number })).toHaveCount(0)
+    await expect(page.getByTestId("fit-row").filter({ hasText: number })).toHaveCount(0)
   } finally {
     await saveSealWarnDays(page, "14")
   }
@@ -194,9 +195,9 @@ test("FIT: トップに期限が近いもの（印鑑証明）と住所確定待
     await p.getByTestId("proc-approved").fill(shifted({}))
     await p.getByTestId("proc-notice-saved").click()
   })
-  await expect(page.getByTestId("fit-status")).toHaveText("認定済")
-  await open(page, "/fit")
-  await expect(page.getByTestId("fit-address-pending")).toContainText(lotName)
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("認定済")
+  await open(page, "/fit?view=address")
+  await expect(page.getByTestId("fit-table")).toContainText(lotName)
 })
 
 test("FIT: 書類を置くと書類チェックが「届いた」になり、置き直すと版が上がる。ダウンロードは記録され、認定通知書を置くと保存済みになる", async ({ page }) => {
@@ -275,7 +276,7 @@ test("FIT: 完了通知した手続は、その月の請求の明細に出て、
     await p.getByTestId("proc-approved").fill(today)
     await p.getByTestId("proc-completed").fill(today)
   })
-  await expect(page.getByTestId("fit-status")).toHaveText("完了通知済")
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("完了通知済")
   const number = (await page.getByTestId("fit-procedure-number").textContent())!
 
   await open(page, "/fit/billing")
@@ -290,7 +291,7 @@ test("FIT: 完了通知した手続は、その月の請求の明細に出て、
   expect(download.suggestedFilename()).toBe(`FIT請求明細_${today.slice(0, 7)}.xlsx`)
   // 請求書を入れたので状況は請求済
   await page.getByRole("link", { name: number }).click()
-  await expect(page.getByTestId("fit-status")).toHaveText("請求済")
+  await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("請求済")
 
   await open(page, "/fit/book")
   const bookRow = page.getByTestId("book-row").filter({ hasText: number })

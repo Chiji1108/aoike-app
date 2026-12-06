@@ -2,7 +2,8 @@ import { useState } from "react"
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router"
 import { Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { PageHeader } from "@/components/app-shell"
+import { FitPage } from "@/components/fit/fit-nav"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -43,7 +44,7 @@ function RetentionPage() {
   }
 
   return (
-    <AppShell tool={FIT}>
+    <FitPage>
       <PageHeader
         title="書類の保存期間"
         description={`終わった手続（入金済み・取下げ・中止）の書類で、帳簿を閉じた年末から${retentionYears}年たったもの。消す前に確かめてください（期間は設定で変えられます）。`}
@@ -89,7 +90,7 @@ function RetentionPage() {
                     />
                   </td>
                   <td className="px-2 py-1.5 num">
-                    <Link to="/fit/cases/$caseId" params={{ caseId: r.caseId }} className="text-brand hover:underline">
+                    <Link to="/fit" search={{ case: r.caseId }} className="text-brand hover:underline">
                       {bookNumber(r.bookYear, r.seq)}
                     </Link>
                   </td>
@@ -122,6 +123,6 @@ function RetentionPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AppShell>
+    </FitPage>
   )
 }
