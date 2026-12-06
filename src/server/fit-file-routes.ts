@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers"
 import { z } from "zod"
-import { getFitDb } from "@/db"
 import { contentTypeOf } from "@/lib/cases/types"
 import { DOC_TYPES, MAX_DOC_BYTES } from "@/lib/fit/documents"
+import { demoChosen } from "@/lib/fit/demo-mode"
+import { officeFitDb } from "./fit-db"
 import * as store from "./fit-store"
 import { signedIn, text } from "./http"
 
@@ -19,6 +20,8 @@ const uploadHeaders = z.object({
 export const uploadFitFile = (request: Request, procedureId: string) =>
   signedIn(request, async (session) => {
     const h = request.headers
+    // お試しのサンプルには書類を置かない（R2 は本物と同じバケットなので、お試しを入れ直すと書類だけが残ってしまう）
+    if (demoChosen(h, session.session.id)) return text("お試し用のデータには書類を入れられません", 409)
     const length = h.get("content-length")
     if (length === null) return text("ファイルの大きさ（Content-Length）がありません", 411)
     if (!/^\d+$/.test(length)) return text("ファイルの大きさ（Content-Length）が読めません", 400)
@@ -32,7 +35,7 @@ export const uploadFitFile = (request: Request, procedureId: string) =>
     }
     const parsed = uploadHeaders.safeParse({ docType: h.get("x-doc-type"), name })
     if (!parsed.success) return text("書類の種類・名前が正しくありません", 400)
-    const saved = await store.addFile(getFitDb(), env.FIT_FILES, procedureId, {
+    const saved = await store.addFile(officeFitDb(false), env.FIT_FILES, procedureId, {
       ...parsed.data,
       contentType: contentTypeOf(parsed.data.name),
       body: request.body,
@@ -44,7 +47,7 @@ export const uploadFitFile = (request: Request, procedureId: string) =>
 /** 書類を返す（ログインしているときだけ。R2 は公開しない）。だれがいつダウンロードしたかを残す。いつも保存させ、中身から種類を推測させない */
 export const downloadFitFile = (request: Request, fileId: string) =>
   signedIn(request, async (session) => {
-    const db = getFitDb()
+    const db = officeFitDb(demoChosen(request.headers, session.session.id))
     const row = await store.getFileRow(db, fileId)
     if (row?.purgedAt) return text("消した書類です", 410)
     if (row?.deletedAt) return text("ゴミ箱の書類です。戻してからダウンロードしてください", 410)
