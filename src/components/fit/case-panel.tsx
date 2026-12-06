@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Loader2, Pencil, Plus, X } from "lucide-react"
 import { toast } from "sonner"
 import { CaseFields, caseInput, caseValues, type CaseValues } from "@/components/fit/case-fields"
@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { FitCase, FitDefect, FitProcedure } from "@/db/fit-schema"
 import { errorMessage } from "@/lib/errors"
 import type { Alert } from "@/lib/fit/alerts"
-import { nextStep, progressSteps } from "@/lib/fit/next-step"
+import { alertFix, nextStep, progressSteps } from "@/lib/fit/next-step"
 import { bookNumber, formatDate, formatYen, statusOf } from "@/lib/fit/procedure"
 import type { Equipment } from "@/lib/fit/checks"
 import { todayIso } from "@/lib/period"
@@ -158,6 +158,16 @@ function ProcedureCard({
   const [open, setOpen] = useState(false)
   const status = statusOf(p, defects.filter((d) => !d.resolvedOn))
   const step = nextStep(p.kind, status)
+  // 注意から、カードの中の書類・不備の欄へ動く
+  const documentsRef = useRef<HTMLDivElement>(null)
+  const defectsRef = useRef<HTMLDivElement>(null)
+  const [wantDoc, setWantDoc] = useState<{ type: "approval_notice"; n: number }>()
+  const scrollTo = (target: "documents" | "defects") => {
+    // 書類へ動くのは認定通知書が無いときだけなので、種類も選んでおく
+    if (target === "documents") setWantDoc((w) => ({ type: "approval_notice", n: (w?.n ?? 0) + 1 }))
+    ;(target === "documents" ? documentsRef : defectsRef).current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+  const today = todayIso()
   // 進み具合の印に出ない欄は、入っているものだけ並べる（認定通知書は認定のある手続なら、まだでも出す）
   const items = (
     [
@@ -189,10 +199,21 @@ function ProcedureCard({
         </div>
       </header>
       {alerts.length > 0 && (
-        <div className="grid gap-1 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40" data-testid="fit-procedure-alerts">
-          {alerts.map((a, i) => (
-            <AlertText key={i} alert={a} />
-          ))}
+        <div className="grid gap-1.5 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40" data-testid="fit-procedure-alerts">
+          {alerts.map((a, i) => {
+            const fix = alertFix(a, today)
+            return (
+              <div key={i} className="flex items-start gap-2">
+                <AlertText alert={a} className="flex-1" />
+                {fix?.kind === "fields" && <NextStepButton procedure={p} step={fix.step} onSaved={onChanged} quiet testId="fit-alert-fix" />}
+                {fix?.kind === "scroll" && (
+                  <Button size="xs" variant="outline" onClick={() => scrollTo(fix.target)} data-testid="fit-alert-fix">
+                    {fix.label}
+                  </Button>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
       <Progress steps={progressSteps(p)} ended={!!p.closeReason} />
@@ -207,9 +228,13 @@ function ProcedureCard({
         </dl>
       )}
       {p.note && <p className="text-sm whitespace-pre-wrap text-muted-foreground">{p.note}</p>}
-      <Documents procedureId={p.id} kind={p.kind} sharedOwnership={fitCase.sharedOwnership} files={files} onChanged={onChanged} />
+      <div ref={documentsRef} className="scroll-mt-4">
+        <Documents procedureId={p.id} kind={p.kind} sharedOwnership={fitCase.sharedOwnership} files={files} onChanged={onChanged} want={wantDoc} />
+      </div>
       {APPROVAL_KINDS.has(p.kind) && <Checks key={JSON.stringify(p.checks)} procedure={p} source={{ ...p, case: fitCase, equipment, docTypes: new Set(files.filter((f) => !f.deletedAt && !f.purgedAt).map((f) => f.docType)) }} onChanged={onChanged} />}
-      <Defects procedureId={p.id} defects={defects} applied={!!p.appliedOn} onChanged={onChanged} />
+      <div ref={defectsRef} className="scroll-mt-4">
+        <Defects procedureId={p.id} defects={defects} applied={!!p.appliedOn} onChanged={onChanged} />
+      </div>
       {open && <ProcedureDialog procedure={p} feeTables={feeTables} open={open} onOpenChange={setOpen} onSaved={onChanged} />}
     </article>
   )

@@ -51,6 +51,12 @@ describe("期限と注意", () => {
     expect(kinds({ ...p, appliedOn: "2027-01-10" }, "2027-01-31")).toEqual([])
   })
 
+  test("表のセルには短い文（全文は text）", () => {
+    const p = src({ kind: "post_change", sealCertIssuedOn: "2026-10-30" })
+    expect(alertsOf(p, DEFAULT_SETTINGS, "2027-01-20")[0]!.short).toBe("印鑑証明 あと10日")
+    expect(alertsOf(p, DEFAULT_SETTINGS, "2027-02-05")[0]).toMatchObject({ short: "印鑑証明 期限切れ", text: expect.stringContaining("取り直しが要る") })
+  })
+
   test("補正：申請後の補正だけ、期限が近い・過ぎたら出す", () => {
     const p = src({
       appliedOn: "2026-11-10",

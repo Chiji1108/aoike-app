@@ -3,7 +3,7 @@ import type { Alert } from "../alerts"
 import type { ProcedureStatus } from "../procedure"
 import { byUrgency, countByView, inFitView } from "../views"
 
-const alert = (level: Alert["level"], dueOn: string | null = null): Alert => ({ procedureId: "p", caseId: "c", number: "F8-0001", name: "見本", kind: "seal", level, dueOn, text: "" })
+const alert = (level: Alert["level"], dueOn: string | null = null): Alert => ({ procedureId: "p", caseId: "c", number: "F8-0001", name: "見本", kind: "seal", level, dueOn, text: "", short: "" })
 const row = (status: ProcedureStatus, alerts: Alert[] = [], addressPending = false) => ({ status, alerts, addressPending })
 
 describe("inFitView", () => {

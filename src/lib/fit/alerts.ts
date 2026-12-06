@@ -32,6 +32,8 @@ export type Alert = {
   /** 期限（並べる順。無ければ後ろ） */
   dueOn: string | null
   text: string
+  /** 表のセルに出す短い文（全文は text） */
+  short: string
 }
 
 export type AlertSource = {
@@ -78,13 +80,13 @@ export function alertsOf(p: AlertSource, settings: FitSettings, today: string): 
   if (p.paidOn || p.closeReason) return []
   const base = { procedureId: p.id, caseId: p.caseId, number: bookNumber(p.bookYear, p.seq), name: p.case.name }
   const out: Alert[] = []
-  const push = (kind: AlertKind, level: AlertLevel, dueOn: string | null, text: string) => out.push({ ...base, kind, level, dueOn, text })
+  const push = (kind: AlertKind, level: AlertLevel, dueOn: string | null, text: string, short: string) => out.push({ ...base, kind, level, dueOn, text, short })
 
   // 補正：期限を過ぎると自動で取下げになる（研修資料）
   for (const d of p.openDefects) {
     if (d.kind !== "after" || !d.dueOn) continue
     const level = levelOf(today, d.dueOn, settings.correctionWarnDays)
-    if (level) push("correction", level, d.dueOn, `補正「${d.content}」の期限 ${formatDate(d.dueOn)}（${leftText(today, d.dueOn)}）`)
+    if (level) push("correction", level, d.dueOn, `補正「${d.content}」の期限 ${formatDate(d.dueOn)}（${leftText(today, d.dueOn)}）`, `補正 ${leftText(today, d.dueOn)}`)
   }
 
   if (!p.appliedOn) {
@@ -92,7 +94,7 @@ export function alertsOf(p: AlertSource, settings: FitSettings, today: string): 
     if (p.sealCertIssuedOn) {
       const expiry = sealExpiryOf(p.sealCertIssuedOn)
       const level = levelOf(today, expiry, settings.sealWarnDays)
-      if (level) push("seal", level, expiry, `印鑑証明は ${formatDate(expiry)} まで（${leftText(today, expiry)}）。${level === "danger" ? "取り直しが要る" : "それまでに申請する"}`)
+      if (level) push("seal", level, expiry, `印鑑証明は ${formatDate(expiry)} まで（${leftText(today, expiry)}）。${level === "danger" ? "取り直しが要る" : "それまでに申請する"}`, level === "danger" ? "印鑑証明 期限切れ" : `印鑑証明 ${leftText(today, expiry)}`)
     }
 
     // 年度の受付締切：新規・変更認定だけ（届出は1年中受付）
@@ -100,29 +102,29 @@ export function alertsOf(p: AlertSource, settings: FitSettings, today: string): 
       const deadline = settings.fiscalDeadlines.find((f) => f.fiscalYear === fiscalYearOf(today))?.deadline
       if (deadline) {
         const left = daysBetween(today, deadline)
-        if (left < 0) push("deadline", "danger", deadline, `今年度の受付締切 ${formatDate(deadline)} を過ぎた（次の年度の受付を待つ）`)
-        else if (left <= settings.deadlineWarnDays) push("deadline", "warn", deadline, `今年度の受付締切 ${formatDate(deadline)}（${leftText(today, deadline)}）`)
+        if (left < 0) push("deadline", "danger", deadline, `今年度の受付締切 ${formatDate(deadline)} を過ぎた（次の年度の受付を待つ）`, "年度の締切を過ぎた")
+        else if (left <= settings.deadlineWarnDays) push("deadline", "warn", deadline, `今年度の受付締切 ${formatDate(deadline)}（${leftText(today, deadline)}）`, `年度の締切 ${leftText(today, deadline)}`)
       }
     }
 
     // 告知の回答：返事が無くても7日たてば了承とみなせる
     if (NOTICE_KINDS.has(p.kind) && p.noticeOn && !p.answeredOn) {
       const deemed = noticeDeemedOn(p.noticeOn)
-      if (today >= deemed) push("notice", "info", deemed, `告知から7日たった（${formatDate(deemed)}）。了承とみなして進められる`)
-      else push("notice", "info", deemed, `告知の回答待ち。${formatDate(deemed)} で了承とみなせる`)
+      if (today >= deemed) push("notice", "info", deemed, `告知から7日たった（${formatDate(deemed)}）。了承とみなして進められる`, "告知 了承とみなせる")
+      else push("notice", "info", deemed, `告知の回答待ち。${formatDate(deemed)} で了承とみなせる`, "告知の回答待ち")
     }
 
     // 受任したのに申請していない
     const accepted = acceptedOnOf(p)
     if (accepted && !p.onHold && daysBetween(accepted, today) >= settings.stalledAcceptedDays) {
-      push("stalled", "info", null, `受任から${daysBetween(accepted, today)}日たっても申請していない`)
+      push("stalled", "info", null, `受任から${daysBetween(accepted, today)}日たっても申請していない`, `受任から${daysBetween(accepted, today)}日 未申請`)
     }
   } else if (!p.approvedOn && daysBetween(p.appliedOn, today) >= settings.stalledAppliedDays) {
-    push("stalled", "info", null, `申請から${daysBetween(p.appliedOn, today)}日たっても${p.kind === "new" ? "認定" : "完了"}していない`)
+    push("stalled", "info", null, `申請から${daysBetween(p.appliedOn, today)}日たっても${p.kind === "new" ? "認定" : "完了"}していない`, `申請から${daysBetween(p.appliedOn, today)}日 未${p.kind === "new" ? "認定" : "完了"}`)
   }
 
   // 認定通知書は1回しかダウンロードできない
-  if (p.approvedOn && APPROVAL_KINDS.has(p.kind) && !p.noticeSaved) push("noticeUnsaved", "warn", null, "認定通知書をまだ保存していない（ダウンロードは1回だけ）")
+  if (p.approvedOn && APPROVAL_KINDS.has(p.kind) && !p.noticeSaved) push("noticeUnsaved", "warn", null, "認定通知書をまだ保存していない（ダウンロードは1回だけ）", "認定通知書 未保存")
 
   return out
 }

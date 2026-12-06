@@ -53,7 +53,7 @@ const WIDTH: Record<string, number> = {
   number: 96,
   kind: 104,
   status: 104,
-  alerts: 240,
+  alerts: 180,
   commonId: 112,
   name: 150,
   builder: 130,
@@ -115,7 +115,7 @@ const columns = col.columns([
     cell: (c) => (
       <span className="grid gap-0.5">
         {c.row.original.alerts.map((a, i) => (
-          <AlertText key={i} alert={a} />
+          <AlertText key={i} alert={a} short />
         ))}
       </span>
     ),
