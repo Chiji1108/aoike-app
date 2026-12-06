@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { createColumnHelper, useTable, type ColumnSizingState, type SortingState } from "@tanstack/react-table"
-import { Building2, Ellipsis, FlaskConical, RotateCcw, Search, Sun } from "lucide-react"
+import { Building2, Ellipsis, FlaskConical, Monitor, Pencil, RotateCcw, Search, Sun } from "lucide-react"
 import { toast } from "sonner"
 import { AppShell, SHARP } from "@/components/app-shell"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
@@ -15,17 +15,19 @@ import { formatDate } from "@/lib/fit/procedure"
 import {
   SHARP_CELLS,
   SHARP_COLUMN_IDS,
+  SHARP_HEADERS,
   SHARP_VIEWS,
   SHARP_VIEW_LABELS,
   inSharpView,
   isSharpWritable,
-  sharpCanWrite,
+  sharpNeedsInput,
+  sharpValue,
   sharpStage,
   type SharpColumnId,
   type SharpView,
   type StageTone,
 } from "@/lib/fit/sharp"
-import { WEEKLY_COLUMNS, WEEKLY_DATE_COLUMNS } from "@/lib/fit/weekly"
+import { WEEKLY_DATE_COLUMNS } from "@/lib/fit/weekly"
 import { useStoredState } from "@/lib/use-stored-state"
 import { cn } from "@/lib/utils"
 import { getSessionFn } from "@/server/session"
@@ -71,7 +73,7 @@ const columns = col.columns(
     // 状況は札と同じ言葉で並べ替える
     col.accessor((r) => (id === "status" ? sharpStage(r.values).label : (r.values[i] ?? undefined)), {
       id,
-      header: WEEKLY_COLUMNS[i],
+      header: SHARP_HEADERS[i],
       size: WIDTH[id],
       minSize: Math.min(MIN_WIDTH, WIDTH[id]),
       maxSize: MAX_WIDTH,
@@ -161,8 +163,10 @@ function SharpPage() {
         <GridHelp testId="sharp-help">
           <p>青池事務所でお受けした FIT 申請の手続です（1行＝1手続）。</p>
           <p>
-            <span className="font-medium">共通ID・ビルダー名・事業者ID・設備ID</span> の空のセル（色の付いたセル）は、貴社で入れられます。セルを選んで Enter かダブルクリックで入力し、Enter で決まります。入っている値を直すときは、青池事務所へご連絡ください。
+            <span className="font-medium">共通ID・ビルダー名・事業者ID・設備ID</span>（見出しに鉛筆の印がある、色の付いた列）は、貴社で入れたり直したりできます。濃い色のセルは、まだ空の欄です。
           </p>
+          <p>セルを押して選び、もう一度押すか Enter で入力します。Enter で保存され、「保存しました」の知らせから元に戻せます。Delete で空にします。直した記録は青池事務所にも残ります。</p>
+          <p>「青池 管理番号」「青池 受付日」「青池 受任日」は、青池事務所の番号と日付です。</p>
           <p>「状況」は、止まっているとき（不備・保留など）はその内容、そうでなければ日付から決まる進み具合です。</p>
           {demo && <p className="text-sky-800 dark:text-sky-300">いまはお試し用です。載っている案件はすべて架空で、入れた値は本物の案件には入りません。自由にお試しください。</p>}
         </GridHelp>
@@ -170,6 +174,13 @@ function SharpPage() {
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-8 pl-8" placeholder="顧客名・管理番号・共通ID・申請ID など" aria-label="探す" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="sharp-search" />
         </div>
+        <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex sm:ml-2" data-testid="sharp-legend">
+          <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-sky-900 ring-1 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-800">
+            <Pencil className="size-3" />
+            貴社で入力・修正できる列
+          </span>
+          <span className="inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 py-0.5 text-sky-900 ring-1 ring-sky-300 dark:bg-sky-900/60 dark:text-sky-100 dark:ring-sky-700">まだ空の欄</span>
+        </span>
         <span className="ml-auto text-sm text-muted-foreground num" data-testid="sharp-count">
           {data.length}件
         </span>
@@ -185,6 +196,10 @@ function SharpPage() {
         <>
           {/* スマホではカード（表は横に長いので。入力は広い画面で） */}
           <ul className="grid min-h-0 flex-1 content-start gap-2 overflow-auto p-4 sm:hidden" data-testid="sharp-cards">
+            <li className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground" data-testid="sharp-mobile-note">
+              <Monitor className="size-4 shrink-0" />
+              共通ID などの入力・修正は、パソコンの画面からできます。
+            </li>
             {shown.map(({ original: r }) => (
               <li key={r.id} className="grid gap-1 rounded-xl border bg-card p-3 text-sm">
                 <span className="flex items-center gap-2">
@@ -204,13 +219,14 @@ function SharpPage() {
             table={table}
             rows={shown}
             label="FIT 申請の案件表"
-            specOf={(r, c) => (sharpCanWrite(r.values, c) && isSharpWritable(c) ? SHARP_CELLS[c] : undefined)}
+            specOf={(_, c) => (isSharpWritable(c) ? SHARP_CELLS[c] : undefined)}
             editableColumns={WRITABLE_COLUMNS}
-            rawOf={() => null}
-            save={(r, c, value) => (isSharpWritable(c) && value ? saveSharpCellFn({ data: { id: r.id, column: c, value } }) : Promise.resolve())}
+            rawOf={(r, c) => (isSharpWritable(c) ? sharpValue(r.values, c) : null)}
+            save={(r, c, value) => (isSharpWritable(c) ? saveSharpCellFn({ data: { id: r.id, column: c, value: value ?? "" } }) : Promise.resolve())}
             rowLabel={(r) => r.values[2] ?? ""}
             stickyColumns={STICKY_COLUMNS}
-            cellClassName={(r, c) => sharpCanWrite(r.values, c) && "bg-sky-50 dark:bg-sky-950/30"}
+            // 書ける列はいつも色を付け、まだ空の欄は濃く（入力待ち）
+            cellClassName={(r, c) => isSharpWritable(c) && (sharpNeedsInput(r.values, c) ? "bg-sky-100 dark:bg-sky-900/60" : "bg-sky-50 dark:bg-sky-950/30")}
             testIds={{ table: "sharp-table", row: "sharp-row", cell: "sharp-cell" }}
           />
           {data.length === 0 && (
