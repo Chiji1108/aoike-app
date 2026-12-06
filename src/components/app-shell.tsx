@@ -87,9 +87,10 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-dvh">
+    <div className={fill ? "flex h-dvh flex-col" : "min-h-dvh"}>
       <header className="no-print sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-        <div className={cn("mx-auto flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6", width)}>
+        {/* 本文が画面いっぱいなら、見出しも端から端まで（表と左右をそろえる） */}
+        <div className={cn("mx-auto flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6", fill ? "max-w-none" : width)}>
           <Link to={ACCOUNTS[tool?.account ?? "office"].home} className="flex items-center gap-2.5">
             <BrandMark className="size-7" />
             <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{OFFICE_NAME}</span>
@@ -141,7 +142,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main className={cn(fill ? "flex h-[calc(100dvh-3.5rem)] min-h-0 flex-col" : ["mx-auto px-4 pt-6 pb-16 sm:px-6 sm:pt-8", width])}>
+      <main className={cn(fill ? "relative flex min-h-0 flex-1 flex-col" : ["mx-auto px-4 pt-6 pb-16 sm:px-6 sm:pt-8", width])}>
         {children}
       </main>
 

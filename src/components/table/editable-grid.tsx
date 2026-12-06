@@ -11,7 +11,7 @@ import {
   type ReactTable,
   type RowData,
 } from "@tanstack/react-table"
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { errorMessage } from "@/lib/errors"
@@ -54,8 +54,8 @@ export type EditableGridProps<T extends RowData> = {
   save: (row: T, col: string, value: string | null) => Promise<unknown>
   /** 知らせの頭に付ける、行の名前（事件簿番号など） */
   rowLabel: (row: T) => string
-  /** 左に貼り付ける列 */
-  stickyColumn?: string
+  /** 左に貼り付ける列（Excel のウィンドウ枠の固定。表の頭から続く列だけ。横にスクロールしても見える） */
+  stickyColumns?: readonly string[]
   cellClassName?: (row: T, col: string) => string | false | undefined
   testIds?: { table?: string; row?: string; cell?: string }
 }
@@ -63,9 +63,11 @@ export type EditableGridProps<T extends RowData> = {
 /**
  * その場で直せる表（Kintone・Airtable のように）。セルを押す・矢印で選び、Enter・F2・ダブルクリックで直す（文字のセルはそのまま打ち始めてもよい）。
  * Enter で決めて下へ、Tab で決めて右へ、Escape でやめる。Delete で空にする。直せないセルの Enter は、中のリンクを開く。
- * 表は1つの Tab の止まり場所（中は矢印で動く）。見出しで並べ替え、見出しの右端で列の幅を変える
+ * 表は1つの Tab の止まり場所（中は矢印で動く）。見出しで並べ替え、見出しの右端で列の幅を変える。
+ * 表は親の残りの高さいっぱいに広がり（親は縦に並べる flex）、中でスクロールする。見出しの行は上に、stickyColumns は左に貼り付く。
+ * 直せるセルは、マウスを乗せる・選ぶと鉛筆の印が出る
  */
-export function EditableGrid<T extends RowData>({ table, rows, label, specOf, editableColumns, rawOf, save: saveValue, rowLabel, stickyColumn, cellClassName, testIds = {} }: EditableGridProps<T>) {
+export function EditableGrid<T extends RowData>({ table, rows, label, specOf, editableColumns, rawOf, save: saveValue, rowLabel, stickyColumns = [], cellClassName, testIds = {} }: EditableGridProps<T>) {
   const router = useRouter()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<At | null>(null)
@@ -75,6 +77,13 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
   const visible = table.getVisibleLeafColumns()
   const tableWidth = visible.reduce((a, c) => a + c.getSize(), 0)
   const cellKey = (at: At) => `${at.row}:${at.col}`
+  // 貼り付ける列の左からの位置（頭から続くものだけ）
+  const stickyLeft = new Map<string, number>()
+  for (let i = 0, left = 0; i < visible.length && stickyColumns.includes(visible[i].id); left += visible[i].getSize(), i++) stickyLeft.set(visible[i].id, left)
+  const lastSticky = [...stickyLeft.keys()].at(-1)
+  const stickyStyle = (id: string) => (stickyLeft.has(id) ? { left: stickyLeft.get(id) } : undefined)
+  /** 貼り付けた列の右端に、境目の線（横にスクロールしたとき、下を流れる列と分ける） */
+  const stickyClass = (id: string) => stickyLeft.has(id) && cn("sticky", id === lastSticky && "border-r")
 
   function focusCell(at: At) {
     setActive(at)
@@ -176,7 +185,7 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
   const entry: At | null = activeShown ?? (rows[0] && visible[0] ? { row: rows[0].id, col: visible[0].id } : null)
 
   return (
-    <div ref={scrollRef} className="hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-xl border bg-card sm:block">
+    <div ref={scrollRef} className="hidden min-h-0 flex-1 overflow-auto bg-card sm:block">
       <table role="grid" aria-label={label} className="w-full table-fixed border-separate border-spacing-0 text-xs" style={{ minWidth: tableWidth }} data-testid={testIds.table}>
         <colgroup>
           {visible.map((c) => (
@@ -192,9 +201,10 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                   <TableHead
                     key={h.id}
                     aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
+                    style={stickyStyle(h.column.id)}
                     className={cn(
-                      "relative h-auto border-b bg-muted py-2 pr-2.5 pl-2 align-bottom text-xs whitespace-normal text-muted-foreground pointer-coarse:pr-5",
-                      h.column.id === stickyColumn && "sticky left-0 z-30",
+                      "h-auto border-b bg-muted py-2 pr-2.5 pl-2 align-bottom text-xs whitespace-normal text-muted-foreground pointer-coarse:pr-5",
+                      stickyClass(h.column.id) ? [stickyClass(h.column.id), "z-30"] : "relative",
                     )}
                   >
                     <button type="button" className="inline-flex items-end gap-1 text-left font-medium hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
@@ -230,6 +240,7 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                     data-row={at.row}
                     data-col={at.col}
                     data-testid={spec ? testIds.cell : undefined}
+                    style={stickyStyle(at.col)}
                     onFocus={(e) => {
                       if (e.target === e.currentTarget) setActive(at)
                     }}
@@ -238,11 +249,11 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                       if (e.target === e.currentTarget) onCellKeyDown(e, at)
                     }}
                     className={cn(
-                      "border-b px-2 py-1.5 align-top text-xs whitespace-normal break-words outline-none",
+                      "group/cell border-b px-2 py-1.5 align-top text-xs whitespace-normal break-words outline-none",
                       spec && "cursor-cell",
+                      stickyClass(at.col) ? [stickyClass(at.col), "z-10 bg-card"] : "relative",
                       isActive && "shadow-[inset_0_0_0_2px_var(--color-ring)]",
                       isEditing && "p-0",
-                      cell.column.id === stickyColumn && "sticky left-0 z-10 bg-card",
                       cellClassName?.(row.original, at.col),
                     )}
                   >
@@ -253,7 +264,12 @@ export function EditableGrid<T extends RowData>({ table, rows, label, specOf, ed
                         {showCell(spec, pending.get(key) ?? null)}
                       </span>
                     ) : (
-                      <table.FlexRender cell={cell} />
+                      <>
+                        <table.FlexRender cell={cell} />
+                        {spec && (
+                          <Pencil aria-hidden className="pointer-events-none absolute top-2 right-1.5 size-3 text-muted-foreground opacity-0 group-hover/cell:opacity-100 group-aria-selected/cell:opacity-100" />
+                        )}
+                      </>
                     )}
                   </TableCell>
                 )

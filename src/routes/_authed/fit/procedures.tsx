@@ -3,10 +3,11 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { createColumnHelper, useTable, type ColumnSizingState, type ColumnVisibilityState, type SortingState } from "@tanstack/react-table"
 import { Columns3, Plus, Search, Sun } from "lucide-react"
 import { z } from "zod"
-import { AppShell, FIT, PageHeader } from "@/components/app-shell"
+import { AppShell, FIT } from "@/components/app-shell"
 import { AlertText } from "@/components/fit/alert-text"
 import { StatusBadge } from "@/components/fit/status-badge"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
+import { GridEmpty, GridHelp, GridTitle, GridToolbar } from "@/components/table/grid-page"
 import { MAX_WIDTH, MIN_WIDTH } from "@/components/table/resize-handle"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -84,6 +85,18 @@ const columns = col.columns([
       </Link>
     ),
   }),
+  col.accessor((r) => r.case.kana || r.case.name, {
+    id: "name",
+    header: "顧客名",
+    ...sized("name"),
+    sortFn: "alphanumeric",
+    cell: (c) => (
+      <span className="block">
+        <span className="block font-medium">{c.row.original.case.name}</span>
+        {c.row.original.case.kana && <span className="block text-[11px] text-muted-foreground">{c.row.original.case.kana}</span>}
+      </span>
+    ),
+  }),
   col.accessor((r) => PROCEDURE_KIND_LABELS[r.kind], { id: "kind", header: "申請区分", ...sized("kind"), sortFn: "alphanumeric" }),
   col.accessor((r) => PROCEDURE_STATUSES.indexOf(r.status), { id: "status", header: "状況", ...sized("status"), cell: (c) => <StatusBadge status={c.row.original.status} /> }),
   // 急ぐものほど前（注意の無いものは後ろ）
@@ -101,18 +114,6 @@ const columns = col.columns([
     ),
   }),
   col.accessor((r) => r.case.commonId ?? "", { id: "commonId", header: "共通ID", ...sized("commonId"), sortFn: "alphanumeric", cell: (c) => <span className="num">{c.getValue()}</span> }),
-  col.accessor((r) => r.case.kana || r.case.name, {
-    id: "name",
-    header: "顧客名",
-    ...sized("name"),
-    sortFn: "alphanumeric",
-    cell: (c) => (
-      <span className="block">
-        <span className="block font-medium">{c.row.original.case.name}</span>
-        {c.row.original.case.kana && <span className="block text-[11px] text-muted-foreground">{c.row.original.case.kana}</span>}
-      </span>
-    ),
-  }),
   col.accessor((r) => r.case.builder, { id: "builder", header: "ビルダー", ...sized("builder"), sortFn: "alphanumeric" }),
   dateColumn("receivedOn", "受付日"),
   dateColumn("poaReceivedOn", "委任状の受付日"),
@@ -186,28 +187,23 @@ function ProceduresPage() {
   const shown = table.getRowModel().rows
 
   return (
-    <AppShell tool={FIT}>
-      <PageHeader
-        title="手続"
-        description="1行が1つの手続（SHARP の案件表の1行）。セルを選んで Enter かダブルクリックで直せます（Enter で決めて下へ、Escape でやめる）。状況は日付と印から決まります。"
-        actions={
-          <Button render={<Link to="/fit/new" />} nativeButton={false} size="lg" className="h-10 px-4" data-testid="fit-new">
-            <Plus />
-            申込を受け付ける
-          </Button>
-        }
-      />
-
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
+    <AppShell tool={FIT} fill>
+      <GridToolbar>
+        <GridTitle>手続</GridTitle>
+        <GridHelp testId="fit-help">
+          <p>1行が1つの手続（SHARP の案件表の1行）です。状況は日付と印から決まります。</p>
+          <p>セルを選んで Enter かダブルクリックで直せます（Enter で決めて下へ、Tab で右へ、Escape でやめる）。文字のセルは、そのまま打ち始めても直せます。Delete で空にします。</p>
+          <p>事件簿番号を押すと、案件の画面を開きます。見出しを押すと並べ替え、見出しの右端を引くと列の幅を変えられます。</p>
+        </GridHelp>
+        <div className="relative order-last w-full sm:order-none sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-9 pl-8" placeholder="共通ID・氏名・フリガナ・申請ID・設備ID" aria-label="探す" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="fit-search" />
+          <Input className="h-8 pl-8" placeholder="共通ID・氏名・フリガナ・申請ID・設備ID" aria-label="探す" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="fit-search" />
         </div>
         <NativeSelect
           aria-label="状況"
           value={status}
           onChange={(e) => void navigate({ search: (s) => ({ ...s, status: e.target.value === "open" ? undefined : (e.target.value as ProcedureStatus | "all") }), replace: true })}
-          className="w-40 [&_select]:h-9"
+          className="w-40 [&_select]:h-8"
           data-testid="fit-status-filter"
         >
           <option value="open">終了以外（{rows.length - (counts.get("closed") ?? 0)}）</option>
@@ -222,7 +218,7 @@ function ProceduresPage() {
           aria-label="申請区分"
           value={kind}
           onChange={(e) => void navigate({ search: (s) => ({ ...s, kind: (e.target.value || undefined) as ProcedureKind | undefined }), replace: true })}
-          className="w-36 [&_select]:h-9"
+          className="w-36 [&_select]:h-8"
         >
           <option value="">申請区分すべて</option>
           {PROCEDURE_KINDS.map((k) => (
@@ -232,7 +228,7 @@ function ProceduresPage() {
           ))}
         </NativeSelect>
         {builders.length > 0 && (
-          <NativeSelect aria-label="ビルダー" value={builder} onChange={(e) => setBuilder(e.target.value)} className="w-40 [&_select]:h-9">
+          <NativeSelect aria-label="ビルダー" value={builder} onChange={(e) => setBuilder(e.target.value)} className="w-40 [&_select]:h-8">
             <option value="">ビルダーすべて</option>
             {builders.map((b) => (
               <option key={b} value={b}>
@@ -241,7 +237,7 @@ function ProceduresPage() {
             ))}
           </NativeSelect>
         )}
-        <label className="flex items-center gap-1.5 text-sm">
+        <label className="flex items-center gap-1.5 text-sm whitespace-nowrap">
           <input type="checkbox" checked={!!search.alert} onChange={(e) => void navigate({ search: (s) => ({ ...s, alert: e.target.checked || undefined }), replace: true })} data-testid="fit-alert-filter" />
           注意があるものだけ
         </label>
@@ -266,20 +262,20 @@ function ProceduresPage() {
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+        <Button render={<Link to="/fit/new" />} nativeButton={false} size="sm" data-testid="fit-new">
+          <Plus />
+          申込を受け付ける
+        </Button>
+      </GridToolbar>
 
       {rows.length === 0 ? (
-        <div className="flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-brand-soft text-brand">
-            <Sun className="size-6" />
-          </span>
-          <p className="mt-4 font-medium">まだ手続がありません</p>
-          <p className="mt-1 text-sm text-muted-foreground">申込書が届いたら「申込を受け付ける」から登録します。事件簿の番号はそのときに付きます。</p>
-        </div>
+        <GridEmpty icon={<Sun />} title="まだ手続がありません">
+          申込書が届いたら「申込を受け付ける」から登録します。事件簿の番号はそのときに付きます。
+        </GridEmpty>
       ) : (
         <>
           {/* スマホではカード（表は横に長いので） */}
-          <ul className="grid gap-2 sm:hidden" data-testid="fit-cards">
+          <ul className="grid min-h-0 flex-1 content-start gap-2 overflow-auto p-4 sm:hidden" data-testid="fit-cards">
             {shown.map(({ original: r }) => (
               <li key={r.id}>
                 <Link to="/fit/cases/$caseId" params={{ caseId: r.caseId }} className="grid gap-1.5 rounded-xl border bg-card p-3">
@@ -309,7 +305,7 @@ function ProceduresPage() {
             rawOf={rawOf}
             save={saveCell}
             rowLabel={(r) => r.number}
-            stickyColumn="number"
+            stickyColumns={STICKY_COLUMNS}
             cellClassName={(r, c) => c === "alerts" && ALERT_CELL[r.alerts[0]?.level ?? "info"]}
             testIds={{ table: "fit-table", row: "fit-row", cell: "fit-cell" }}
           />
@@ -320,6 +316,8 @@ function ProceduresPage() {
 }
 
 const EDITABLE_COLUMNS: ReadonlySet<string> = new Set(Object.keys(EDITABLE_CELLS))
+/** 横にスクロールしても見える列（どの手続か分かるように） */
+const STICKY_COLUMNS = ["number", "name"] as const
 const ALERT_CELL = { danger: "bg-red-50 dark:bg-red-950/40", warn: "bg-amber-50 dark:bg-amber-950/40", info: undefined } as const
 
 /** セルの今の値（直すときの下書きのもと） */
