@@ -158,9 +158,9 @@ function SharpPage() {
           </span>
         )}
         {office && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200" title="事務所のアカウントで、SHARP 様からの見え方を表示しています。ここで入れた値は「青池事務所」として残ります" data-testid="sharp-office-note">
+          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200" title="青池のアカウントで、SHARP 様からの見え方を表示しています。ここで入れた値は「青池事務所」として残ります" data-testid="sharp-office-note">
             <Building2 className="size-3.5" />
-            事務所で表示中
+            青池アカウントで表示中
           </span>
         )}
         <GridHelp testId="sharp-help">
