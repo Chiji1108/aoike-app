@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as SharpRouteImport } from './routes/sharp'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedCsvRouteImport } from './routes/_authed/csv'
 import { Route as AuthedFitRouteImport } from './routes/_authed/fit'
@@ -44,6 +45,11 @@ const AuthedRoute = AuthedRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SharpRoute = SharpRouteImport.update({
+  id: '/sharp',
+  path: '/sharp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthedIndexRoute = AuthedIndexRouteImport.update({
@@ -177,6 +183,7 @@ const ApiFitProceduresProcedureIdFilesRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/login': typeof LoginRoute
+  '/sharp': typeof SharpRoute
   '/csv': typeof AuthedCsvRouteWithChildren
   '/fit': typeof AuthedFitRouteWithChildren
   '/csv/rules': typeof AuthedCsvRulesRoute
@@ -204,6 +211,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/sharp': typeof SharpRoute
   '/': typeof AuthedIndexRoute
   '/csv/rules': typeof AuthedCsvRulesRoute
   '/fit/billing': typeof AuthedFitBillingRoute
@@ -232,6 +240,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
+  '/sharp': typeof SharpRoute
   '/_authed/csv': typeof AuthedCsvRouteWithChildren
   '/_authed/fit': typeof AuthedFitRouteWithChildren
   '/_authed/': typeof AuthedIndexRoute
@@ -263,6 +272,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/sharp'
     | '/csv'
     | '/fit'
     | '/csv/rules'
@@ -290,6 +300,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/sharp'
     | '/'
     | '/csv/rules'
     | '/fit/billing'
@@ -317,6 +328,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authed'
     | '/login'
+    | '/sharp'
     | '/_authed/csv'
     | '/_authed/fit'
     | '/_authed/'
@@ -347,6 +359,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
+  SharpRoute: typeof SharpRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCsvFilesFileIdRoute: typeof ApiCsvFilesFileIdRoute
   ApiFitFilesFileIdRoute: typeof ApiFitFilesFileIdRoute
@@ -369,6 +382,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sharp': {
+      id: '/sharp'
+      path: '/sharp'
+      fullPath: '/sharp'
+      preLoaderRoute: typeof SharpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed/': {
@@ -619,6 +639,7 @@ const AuthedRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
+  SharpRoute: SharpRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCsvFilesFileIdRoute: ApiCsvFilesFileIdRoute,
   ApiFitFilesFileIdRoute: ApiFitFilesFileIdRoute,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { EDITABLE_CELLS, moveCell, parseCell, sameCell } from "../grid"
+import { moveCell, parseCell, sameCell, showCell } from "../../grid"
+import { EDITABLE_CELLS } from "../grid"
 
 describe("手続の一覧のセル", () => {
   it("日付は形を確かめ、空は null にする", () => {
@@ -29,6 +30,12 @@ describe("手続の一覧のセル", () => {
     expect(sameCell(null, "")).toBe(true)
     expect(sameCell("a", "a")).toBe(true)
     expect(sameCell("a", null)).toBe(false)
+  })
+
+  it("保存している間は、画面の言葉で見せる", () => {
+    expect(showCell(EDITABLE_CELLS.appliedOn, "2026-12-03")).toBe("2026/12/3")
+    expect(showCell(EDITABLE_CELLS.kind, "new")).toBe("新規認定")
+    expect(showCell(EDITABLE_CELLS.appliedOn, null)).toBe("")
   })
 
   it("ほかの値から決まる列は直せない", () => {

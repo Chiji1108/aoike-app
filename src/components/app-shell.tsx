@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
-import { Archive, BookOpen, CalendarDays, FileUp, House, KeyRound, List, LogOut, Menu, ReceiptText, ScrollText, Settings, Users, type LucideIcon } from "lucide-react"
+import { Archive, BookOpen, Table2, CalendarDays, FileUp, House, KeyRound, List, LogOut, Menu, ReceiptText, ScrollText, Settings, Users, type LucideIcon } from "lucide-react"
 import { BrandMark } from "@/components/brand"
 import { ChangePasswordDialog } from "@/components/change-password-dialog"
 import { Button } from "@/components/ui/button"
@@ -12,14 +12,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { authClient } from "@/lib/auth-client"
-import { OFFICE_NAME } from "@/lib/constants"
+import { ACCOUNTS, OFFICE_NAME, type UserRole } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
-type ToolPath = "/kintai" | "/kintai/employees" | "/csv" | "/csv/rules" | "/fit" | "/fit/procedures" | "/fit/weekly" | "/fit/settings" | "/fit/retention" | "/fit/billing" | "/fit/book"
+type ToolPath = "/kintai" | "/kintai/employees" | "/csv" | "/csv/rules" | "/fit" | "/fit/procedures" | "/fit/weekly" | "/fit/settings" | "/fit/retention" | "/fit/billing" | "/fit/book" | "/sharp"
 type NavItem = { to: ToolPath; label: string; icon: LucideIcon }
 /** 右上のメニューに足す項目（パスワード変更・ログアウトの上に出る） */
 type MenuItem = NavItem & { testId?: string }
-type Tool = { nav: NavItem[]; menu?: MenuItem[]; wide?: boolean }
+/** account はそのページを使うアカウント（左上の事務所名とログアウトの行き先。ふだんは事務所） */
+type Tool = { nav: NavItem[]; menu?: MenuItem[]; wide?: boolean; account?: UserRole }
 
 /** 勤怠のページの切り替え */
 export const KINTAI: Tool = {
@@ -54,6 +55,13 @@ export const FIT: Tool = {
   wide: true,
 }
 
+/** SHARP 様用の画面（FIT の案件表だけ） */
+export const SHARP: Tool = {
+  nav: [{ to: "/sharp", label: "案件表", icon: Table2 }],
+  wide: true,
+  account: "sharp",
+}
+
 /**
  * ヘッダーつきの画面。左上の事務所名はポータル（ツールの一覧）に戻る。
  * fill は本文を見出しの下の画面いっぱい（幅も高さも）にし、本文の中でスクロールさせる（工事経歴書の案件の画面のチャットと作業の画面）
@@ -75,14 +83,14 @@ export function AppShell({
   async function logout() {
     await authClient.signOut()
     await router.invalidate()
-    await router.navigate({ to: "/login" })
+    await router.navigate({ to: "/login", search: tool?.account === "sharp" ? { for: "sharp" } : {} })
   }
 
   return (
     <div className="min-h-dvh">
       <header className="no-print sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className={cn("mx-auto flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6", width)}>
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to={ACCOUNTS[tool?.account ?? "office"].home} className="flex items-center gap-2.5">
             <BrandMark className="size-7" />
             <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{OFFICE_NAME}</span>
           </Link>

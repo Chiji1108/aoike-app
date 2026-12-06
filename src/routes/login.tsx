@@ -6,15 +6,21 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { authClient } from "@/lib/auth-client"
-import { APP_NAME, OFFICE_ACCOUNT_EMAIL, OFFICE_NAME } from "@/lib/constants"
+import { ACCOUNTS, APP_NAME, OFFICE_NAME, type UserRole } from "@/lib/constants"
 import { getSessionFn } from "@/server/session"
 
+/**
+ * ログイン（パスワードだけ）。ふだんは事務所共通アカウント、?for=sharp なら SHARP 用アカウント。
+ * そのアカウントでもうログインしていれば、開こうとしていたページ（無ければそのアカウントの最初のページ）へ
+ */
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string; for?: "sharp" } => ({
     redirect: safeRedirect(search.redirect),
+    for: search.for === "sharp" ? "sharp" : undefined,
   }),
   beforeLoad: async ({ search }) => {
-    if ((await getSessionFn()).role === "office") throw redirect({ href: search.redirect ?? "/" })
+    const want: UserRole = search.for ?? "office"
+    if ((await getSessionFn()).role === want) throw redirect({ href: search.redirect ?? ACCOUNTS[want].home })
   },
   head: () => ({ meta: [{ title: `ログイン | ${APP_NAME}` }] }),
   component: LoginPage,
@@ -28,6 +34,7 @@ function safeRedirect(value: unknown) {
 function LoginPage() {
   const router = useRouter()
   const search = Route.useSearch()
+  const account = ACCOUNTS[search.for ?? "office"]
   const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,7 +46,7 @@ function LoginPage() {
     setPending(true)
     setError(null)
     const { error } = await authClient.signIn.email({
-      email: OFFICE_ACCOUNT_EMAIL,
+      email: account.email,
       password,
       rememberMe: true,
     })
@@ -53,7 +60,7 @@ function LoginPage() {
       return
     }
     await router.invalidate()
-    await router.navigate({ href: search.redirect ?? "/" })
+    await router.navigate({ href: search.redirect ?? account.home })
   }
 
   return (
@@ -62,6 +69,7 @@ function LoginPage() {
         <div className="mb-8 flex flex-col items-center text-center">
           <BrandMark className="size-12 rounded-xl" />
           <h1 className="mt-5 text-xl font-semibold tracking-tight">{OFFICE_NAME}</h1>
+          {search.for === "sharp" && <p className="mt-1 text-sm text-muted-foreground">FIT 申請の案件表（SHARP 様用）</p>}
         </div>
 
         <form
@@ -73,7 +81,7 @@ function LoginPage() {
             type="email"
             name="username"
             autoComplete="username"
-            value={OFFICE_ACCOUNT_EMAIL}
+            value={account.email}
             readOnly
             hidden
           />
@@ -92,7 +100,7 @@ function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 aria-invalid={!!error}
                 className="h-11 pr-11 text-base"
-                placeholder="事務所共通のパスワード"
+                placeholder={search.for === "sharp" ? "SHARP 様用のパスワード" : "事務所共通のパスワード"}
               />
               <button
                 type="button"
