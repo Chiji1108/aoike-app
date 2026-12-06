@@ -133,6 +133,9 @@ D1 `aoike-fit`（`FIT_DB`、マイグレーションは `drizzle/fit/`）。日�
 - 書けるのは、マニュアルで SESJ が入れる項目のうち、まだ空のもの（共通ID・ビルダー名・事業者ID・設備ID）だけ。入っている値はサーバーで止める（直すときは事務所へ連絡してもらう）。入れた値は変更の履歴に「SHARP」として残る（`lib/fit/sharp.ts`・`server/sharp-fns.ts`）
 - SHARP 用アカウントは事務所の画面・サーバー関数・書類の API に入れない（`requireSession` は事務所だけ。`/` などを開くと `/sharp` へ）。事務所のアカウントでも `/sharp` を開いて見え方を確かめられる（入れた値は「青池事務所」として残る）
 - 表は手続の一覧と同じ部品（`components/table/editable-grid.tsx`）
+- **お試し用のデータ**：`wrangler.jsonc` の vars の `SHARP_DATA` が `"demo"` のあいだ、`/sharp` は本物の D1（FIT_DB）ではなく、お試し用の D1（FIT_DEMO_DB・`aoike-fit-demo`。FIT_DB と同じマイグレーション）を読み書きする。サンプルを本物に入れると事件簿の番号が進み、事件簿・請求・案件表に混ざるため。画面の上に「お試し用」と出る
+  - サンプル（架空の「見本」の案件。`server/fit-demo.ts` の `DEMO_CASES`）は、事務所のアカウントで `/sharp` を開き「サンプルを入れ直す」で入れる。お試し用の D1 を空にしてから入れ直すので、SHARP 様が入れた値も消える。受付日は今日からの日数で決まる
+  - 本番で使ってもらうときは `SHARP_DATA` を `"live"` にしてデプロイする（お知らせとボタンが消え、本物の D1 を見る）
 
 ## ディレクトリ構成（このツールのもの）
 
@@ -144,6 +147,7 @@ src/
   server/fit-store.ts           D1 の読み書き（better-sqlite3 でもテストする）
   server/fit-fns.ts             サーバー関数（Zod で入力を確かめる、要ログイン）
   server/sharp-fns.ts           SHARP 様用の画面のサーバー関数
+  server/fit-demo.ts            SHARP 様のお試し用のサンプル（FIT_DEMO_DB に入れる）
   server/fit-file-routes.ts     書類のアップロード・ダウンロード（routes/api/fit/）
   db/fit-schema.ts              Drizzle スキーマ
   lib/fit/                      決まった値・番号・受任日・状況・設定と報酬表・期限と注意・案件表の行と比べ方・Excel

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react"
-import { createFileRoute, redirect } from "@tanstack/react-router"
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { createColumnHelper, useTable, type ColumnSizingState, type SortingState } from "@tanstack/react-table"
-import { Search, Sun } from "lucide-react"
+import { FlaskConical, RotateCcw, Search, Sun } from "lucide-react"
+import { toast } from "sonner"
 import { AppShell, PageHeader, SHARP } from "@/components/app-shell"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
 import { MAX_WIDTH, MIN_WIDTH } from "@/components/table/resize-handle"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { FIT_NAME } from "@/lib/constants"
@@ -13,7 +15,7 @@ import { SHARP_CELLS, SHARP_COLUMN_IDS, isSharpWritable, sharpCanWrite, type Sha
 import { WEEKLY_COLUMNS, WEEKLY_DATE_COLUMNS } from "@/lib/fit/weekly"
 import { useStoredState } from "@/lib/use-stored-state"
 import { getSessionFn } from "@/server/session"
-import { listSharpRowsFn, saveSharpCellFn } from "@/server/sharp-fns"
+import { listSharpRowsFn, resetSharpDemoFn, saveSharpCellFn } from "@/server/sharp-fns"
 
 /** SHARP 様用の案件表（週次の案件表と同じ15列）。SHARP 用アカウントと、見え方を確かめる事務所アカウントが開ける */
 export const Route = createFileRoute("/sharp")({
@@ -73,7 +75,7 @@ const columns = col.columns(
 const WRITABLE_COLUMNS: ReadonlySet<string> = new Set(Object.keys(SHARP_CELLS))
 
 function SharpPage() {
-  const { rows } = Route.useLoaderData()
+  const { rows, demo } = Route.useLoaderData()
   const { role } = Route.useRouteContext()
   const [query, setQuery] = useState("")
   const [scope, setScope] = useState<"open" | "all">("open")
@@ -107,6 +109,7 @@ function SharpPage() {
           SHARP 様の画面の見え方です（事務所のアカウントでログインしています。ここで入れた値は「青池事務所」として残ります）。
         </p>
       )}
+      {demo && <DemoNote office={role === "office"} />}
       <PageHeader
         title="FIT 申請の案件表"
         description="青池事務所でお受けした手続です（1行＝1手続）。色の付いた空のセル（共通ID・ビルダー名・事業者ID・設備ID）は、貴社で入れられます。選んで Enter かダブルクリックで入力し、Enter で決まります。入っている値を直すときは、青池事務所へご連絡ください。"
@@ -146,7 +149,7 @@ function SharpPage() {
                 </span>
                 <span className="font-medium">{r.values[1]}</span>
                 <span className="text-xs text-muted-foreground num">{r.values[3] ?? "共通ID まだ無し"}</span>
-                {r.values[14] && <span className="text-xs text-red-700 dark:text-red-400">{r.values[14]}</span>}
+                {r.values[13] && <span className="text-xs text-red-700 dark:text-red-400">{r.values[13]}</span>}
               </li>
             ))}
           </ul>
@@ -165,5 +168,36 @@ function SharpPage() {
         </>
       )}
     </AppShell>
+  )
+}
+
+/** お試し用の D1 を見ているときの知らせ。事務所にはサンプルを入れ直すボタンも出す */
+function DemoNote({ office }: { office: boolean }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const reset = async () => {
+    if (!window.confirm("お試し用のデータを消して、サンプルを入れ直します。SHARP 様が入れた値も消えます。よろしいですか？")) return
+    setBusy(true)
+    try {
+      await resetSharpDemoFn()
+      await router.invalidate()
+      toast.success("サンプルを入れ直しました")
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "入れ直せませんでした")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200" data-testid="sharp-demo-note">
+      <FlaskConical className="size-4 shrink-0" />
+      <p className="min-w-0 flex-1">お試し用の画面です。載っている案件はすべて架空のサンプルで、ここで入れた値は本物の案件には入りません。自由にお試しください。</p>
+      {office && (
+        <Button variant="outline" size="sm" onClick={reset} disabled={busy} data-testid="sharp-demo-reset">
+          <RotateCcw />
+          サンプルを入れ直す
+        </Button>
+      )}
+    </div>
   )
 }

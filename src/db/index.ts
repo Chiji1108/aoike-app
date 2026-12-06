@@ -28,3 +28,19 @@ export function getFitDb() {
 }
 
 export type FitDb = ReturnType<typeof getFitDb>
+
+/** SHARP 様に試してもらう、お試し用の FIT の D1（架空のサンプルだけ。本物の事件簿とは別） */
+export function getFitDemoDb() {
+  return drizzle(env.FIT_DEMO_DB, { schema: fitSchema })
+}
+
+/** SHARP 用の画面が、お試し用の D1 を見ているか（wrangler.jsonc の vars の SHARP_DATA。"live" のときだけ本物） */
+export function sharpUsesDemo() {
+  const data: string = env.SHARP_DATA
+  return data !== "live"
+}
+
+/** SHARP 用の画面が読み書きする FIT の D1 */
+export function getSharpFitDb() {
+  return sharpUsesDemo() ? getFitDemoDb() : getFitDb()
+}

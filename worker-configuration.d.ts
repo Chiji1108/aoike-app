@@ -8,6 +8,8 @@ interface __BaseEnv_Env {
 	KINTAI_DB: D1Database;
 	CSV_DB: D1Database;
 	FIT_DB: D1Database;
+	FIT_DEMO_DB: D1Database;
+	SHARP_DATA: "demo";
 	BETTER_AUTH_SECRET: string;
 	BETTER_AUTH_URL: string;
 	ANTHROPIC_API_KEY: string;
@@ -24,7 +26,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "ANTHROPIC_API_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "SHARP_DATA" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "ANTHROPIC_API_KEY">> {}
 }
 declare module "*.txt" {
 	const value: string;
