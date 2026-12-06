@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, createFileRoute, getRouteApi, useNavigate, useRouter } from "@tanstack/react-router"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { Link, createFileRoute, getRouteApi, useNavigate, useRouter, useRouterState } from "@tanstack/react-router"
 import { createColumnHelper, useTable, type ColumnVisibilityState, type SortingState } from "@tanstack/react-table"
-import { CheckCircle2, Columns3, Search, Sun } from "lucide-react"
+import { CheckCircle2, Columns3, PanelRightOpen, Search, Sun } from "lucide-react"
 import { z } from "zod"
 import { AlertText } from "@/components/fit/alert-text"
-import { CasePanel } from "@/components/fit/case-panel"
+import { CasePanel, CasePanelLoading } from "@/components/fit/case-panel"
 import { StatusBadge } from "@/components/fit/status-badge"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
 import { GridEmpty, GridHelp, GridTitle, GridToolbar } from "@/components/table/grid-page"
@@ -87,9 +87,22 @@ const columns = col.columns([
     enableHiding: false,
     cell: (c) => (
       // 表の中は矢印で動く（セルの Enter で直す）ので、リンクは Tab では回らない
-      <Link from={Route.fullPath} to="/fit" search={(s) => ({ ...s, case: c.row.original.caseId })} tabIndex={-1} className="font-medium text-brand num hover:underline" data-testid="fit-number">
-        {c.row.original.number}
-      </Link>
+      // 右に案件が開くことが分かるよう、番号の横に印を付け、行にカーソルを乗せると濃くする
+      <>
+        <OpenMark caseId={c.row.original.caseId} />
+        <Link
+          from={Route.fullPath}
+          to="/fit"
+          search={(s) => ({ ...s, case: c.row.original.caseId })}
+          tabIndex={-1}
+          title="押すと右に案件が開きます"
+          className="inline-flex items-center gap-1 font-medium text-brand num hover:underline"
+          data-testid="fit-number"
+        >
+          {c.row.original.number}
+          <PanelRightOpen aria-hidden className="size-3.5 shrink-0 opacity-40 group-hover/row:opacity-100" />
+        </Link>
+      </>
     ),
   }),
   col.accessor((r) => r.case.kana || r.case.name, {
@@ -138,12 +151,39 @@ const columns = col.columns([
 /** 見方ごとのはじめの並び（対応が要るは急ぐ順に並べて渡すので、表では並べ替えない） */
 const defaultSorting = (view: FitView): SortingState => (view === "todo" ? [] : [{ id: "number", desc: true }])
 
+/** いま開いている（開こうとしている）案件。読み込みを待たずに URL の変わり目で変わる（router の state.location は読み込み中の行き先） */
+const useOpeningCase = () =>
+  useRouterState({ select: (s) => (s.location.pathname === "/fit" || s.location.pathname === "/fit/" ? (s.location.search as { case?: string }).case : undefined) })
+
+/** 開いている案件の行の、番号の左の線（行ごとに自分の案件かだけを見るので、開き閉めで表全体を描き直さない） */
+function OpenMark({ caseId }: { caseId: string }) {
+  const open = useOpeningCase() === caseId
+  return open ? <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-brand" data-testid="fit-open-mark" /> : null
+}
+
+/**
+ * 案件の表と、右の案件の枠。表は案件の開き閉めでは描き直さない（URL の case は見ない）。
+ * 枠は押したらすぐ出し、中身は読み込めたら入れる（閉じるのも待たない）
+ */
 function CasesPage() {
+  const rowRef = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={rowRef} className="flex min-h-0 flex-1">
+      <CaseTable />
+      <CaseSlot containerRef={rowRef} />
+    </div>
+  )
+}
+
+const CaseTable = memo(function CaseTable() {
   const { rows: sources, settings } = layout.useLoaderData()
-  const casePage = Route.useLoaderData()
-  const search = Route.useSearch()
+  // 見方と絞り込みだけを見る（開いている案件が変わっても描き直さない）
+  const search = {
+    view: Route.useSearch({ select: (s) => s.view }),
+    status: Route.useSearch({ select: (s) => s.status }),
+    kind: Route.useSearch({ select: (s) => s.kind }),
+  }
   const navigate = useNavigate({ from: Route.fullPath })
-  const router = useRouter()
   const view = search.view ?? DEFAULT_FIT_VIEW
   const today = todayIso()
   const rows = useMemo<Row[]>(() => fitRows(sources, settings, today), [sources, settings, today])
@@ -189,15 +229,9 @@ function CasesPage() {
     state: { sorting, columnVisibility, columnSizing },
   })
   const shown = table.getRowModel().rows
-  const alertsById = useMemo(() => new Map(rows.map((r) => [r.id, r.alerts])), [rows])
-  const openCase = search.case
-  const rowRef = useRef<HTMLDivElement>(null)
-  const [panelWidth, setPanelWidth] = useStoredState<number>("fit-case-panel-width", PANEL_WIDTH.default)
-  const closeCase = () => void navigate({ search: (s) => ({ ...s, case: undefined }) })
   const filtered = !!(search.status || search.kind || builder || needle)
 
   return (
-    <div ref={rowRef} className="flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <GridToolbar>
           <GridTitle>{FIT_VIEW_LABELS[view]}</GridTitle>
@@ -313,8 +347,8 @@ function CasesPage() {
               save={saveCell}
               rowLabel={(r) => r.number}
               stickyColumns={STICKY_COLUMNS}
-              // 注意のセルは急ぐ度合いで色を付け、右に開いている案件の行は番号の左に線を引く
-              cellClassName={(r, c) => cn(c === "alerts" && ALERT_CELL[r.alerts[0]?.level ?? "info"], c === "number" && r.caseId === openCase && "shadow-[inset_3px_0_0_var(--color-brand)]") || undefined}
+              // 注意のセルは急ぐ度合いで色を付ける（開いている案件の線は番号のセルの中の OpenMark）
+              cellClassName={(r, c) => (c === "alerts" ? ALERT_CELL[r.alerts[0]?.level ?? "info"] : undefined)}
               testIds={{ table: "fit-table", row: "fit-row", cell: "fit-cell" }}
             />
             {data.length === 0 && (
@@ -325,19 +359,31 @@ function CasesPage() {
           </>
         )}
       </div>
-      {openCase && (
-        // 広い画面では表の右に並べ、左の縁を引いて幅を変えられる。狭い画面では画面いっぱい
-        <div className="relative md:flex md:w-(--panel-w) md:max-w-[70%] md:shrink-0 md:flex-col" style={{ "--panel-w": `${panelWidth}px` } as React.CSSProperties}>
-          <PanelResizeEdge width={panelWidth} onChange={setPanelWidth} containerRef={rowRef} />
-          <CasePanel
-            key={openCase}
-            page={casePage}
-            alertsOf={(id) => alertsById.get(id) ?? []}
-            onClose={closeCase}
-            onChanged={() => void router.invalidate()}
-            className="fixed inset-0 top-14 z-40 border-l md:static md:z-auto md:min-h-0 md:flex-1 md:shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)]"
-          />
-        </div>
+  )
+})
+
+/** 右の案件の枠。開こうとしている案件と、読み込めた案件が違う間は、読み込み中の枠を出す */
+function CaseSlot({ containerRef }: { containerRef: React.RefObject<HTMLDivElement | null> }) {
+  const openCase = useOpeningCase()
+  const loadedCase = Route.useSearch({ select: (s) => s.case })
+  const casePage = Route.useLoaderData()
+  const { rows: sources, settings } = layout.useLoaderData()
+  const today = todayIso()
+  const alertsById = useMemo(() => new Map(fitRows(sources, settings, today).map((r) => [r.id, r.alerts])), [sources, settings, today])
+  const navigate = useNavigate({ from: Route.fullPath })
+  const router = useRouter()
+  const [panelWidth, setPanelWidth] = useStoredState<number>("fit-case-panel-width", PANEL_WIDTH.default)
+  if (!openCase) return null
+  const closeCase = () => void navigate({ search: (s) => ({ ...s, case: undefined }) })
+  const className = "fixed inset-0 top-14 z-40 border-l md:static md:z-auto md:min-h-0 md:flex-1 md:shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)]"
+  return (
+    // 広い画面では表の右に並べ、左の縁を引いて幅を変えられる。狭い画面では画面いっぱい
+    <div className="relative md:flex md:w-(--panel-w) md:max-w-[70%] md:shrink-0 md:flex-col" style={{ "--panel-w": `${panelWidth}px` } as React.CSSProperties}>
+      <PanelResizeEdge width={panelWidth} onChange={setPanelWidth} containerRef={containerRef} />
+      {loadedCase === openCase ? (
+        <CasePanel key={openCase} page={casePage} alertsOf={(id) => alertsById.get(id) ?? []} onClose={closeCase} onChanged={() => void router.invalidate()} className={className} />
+      ) : (
+        <CasePanelLoading onClose={closeCase} className={className} />
       )}
     </div>
   )
