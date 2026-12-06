@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CheckCircle2, Circle, Download, Loader2, RotateCcw, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -30,9 +30,27 @@ const dateOf = (ms: number) => formatDate(todayIso(new Date(ms)))
  * 手続の書類：申請に要る書類が届いたか（置くと「届いた」）と、置いた書類の版・ダウンロードの記録。
  * 同じ種類を置き直すと新しい版になり、前の版も残る
  */
-export function Documents({ procedureId, kind, sharedOwnership, files, onChanged }: { procedureId: string; kind: ProcedureKind; sharedOwnership: boolean; files: FileView[]; onChanged: () => void }) {
+export function Documents({
+  procedureId,
+  kind,
+  sharedOwnership,
+  files,
+  onChanged,
+  want,
+}: {
+  procedureId: string
+  kind: ProcedureKind
+  sharedOwnership: boolean
+  files: FileView[]
+  onChanged: () => void
+  /** 注意の「書類を置く」から来たときに選んでおく種類（n が変わるたびに選び直す） */
+  want?: { type: DocType; n: number }
+}) {
   const input = useRef<HTMLInputElement>(null)
   const [docType, setDocType] = useState<DocType>("other")
+  useEffect(() => {
+    if (want) setDocType(want.type)
+  }, [want])
   const [uploading, setUploading] = useState(false)
   // 押したダウンロードを、読み直さずに回数と最後の日へ足す（記録はサーバーがダウンロードのときに残す）
   const [clicked, setClicked] = useState<Record<string, { n: number; at: number }>>({})

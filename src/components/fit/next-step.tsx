@@ -34,13 +34,26 @@ export function Progress({ steps, ended }: { steps: readonly ProgressStep[]; end
 type Values = Partial<Record<StepFieldKey, string>>
 
 /** 次にやることのボタンと、その段階の欄だけの画面 */
-export function NextStepButton({ procedure, step, onSaved }: { procedure: FitProcedure; step: NextStep; onSaved: () => void }) {
+export function NextStepButton({
+  procedure,
+  step,
+  onSaved,
+  quiet,
+  testId = "fit-next-step",
+}: {
+  procedure: FitProcedure
+  step: NextStep
+  onSaved: () => void
+  /** 注意の横に出す小さなボタン */
+  quiet?: boolean
+  testId?: string
+}) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)} data-testid="fit-next-step">
+      <Button size={quiet ? "xs" : "sm"} variant={quiet ? "outline" : "default"} onClick={() => setOpen(true)} data-testid={testId}>
         {step.action}
-        <ArrowRight />
+        {!quiet && <ArrowRight />}
       </Button>
       {open && <NextStepDialog procedure={procedure} step={step} onClose={() => setOpen(false)} onSaved={onSaved} />}
     </>
@@ -49,7 +62,7 @@ export function NextStepButton({ procedure, step, onSaved }: { procedure: FitPro
 
 function NextStepDialog({ procedure, step, onClose, onSaved }: { procedure: FitProcedure; step: NextStep; onClose: () => void; onSaved: () => void }) {
   const fields: StepField[] = [step.main, ...step.more]
-  const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.key, procedure[f.key] ?? (f === step.main ? todayIso() : "")])))
+  const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map((f) => [f.key, f === step.main && (step.fresh || !procedure[f.key]) ? todayIso() : (procedure[f.key] ?? "")])))
   const [saving, setSaving] = useState(false)
   const set = (key: StepFieldKey, value: string) => setValues((v) => ({ ...v, [key]: value }))
 

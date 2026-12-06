@@ -2,8 +2,8 @@ import { AlertTriangle, Info, OctagonAlert } from "lucide-react"
 import type { Alert } from "@/lib/fit/alerts"
 import { cn } from "@/lib/utils"
 
-/** 期限と注意の1行（期限切れは赤、近いものは黄、知らせるだけのものは灰） */
-export function AlertText({ alert, className }: { alert: Alert; className?: string }) {
+/** 期限と注意の1行（期限切れは赤、近いものは黄、知らせるだけのものは灰）。short は表のセル用の短い文（全文はカーソルを乗せると出る） */
+export function AlertText({ alert, short, className }: { alert: Alert; short?: boolean; className?: string }) {
   const Icon = alert.level === "danger" ? OctagonAlert : alert.level === "warn" ? AlertTriangle : Info
   return (
     <span
@@ -15,9 +15,17 @@ export function AlertText({ alert, className }: { alert: Alert; className?: stri
       data-testid="fit-alert"
       data-level={alert.level}
       data-kind={alert.kind}
+      title={short ? alert.text : undefined}
     >
       <Icon className="mt-px size-3.5 shrink-0" />
-      <span>{alert.text}</span>
+      {short ? (
+        <span className="min-w-0 truncate">
+          {alert.short}
+          <span className="sr-only">：{alert.text}</span>
+        </span>
+      ) : (
+        <span>{alert.text}</span>
+      )}
     </span>
   )
 }

@@ -1,4 +1,5 @@
 import { acceptedOnOf, type ProcedureStatus } from "./procedure"
+import type { Alert } from "./alerts"
 import type { ProcedureKind } from "./types"
 
 /**
@@ -36,7 +37,7 @@ export function progressSteps(p: StepSource): ProgressStep[] {
 }
 
 /** 次にやることで入れる欄（手続の列の名前） */
-export type StepFieldKey = "poaReceivedOn" | "sealCertIssuedOn" | "appliedOn" | "applicationId" | "approvedOn" | "facilityId" | "businessId" | "completedOn" | "invoicedOn" | "invoiceNumber" | "paidOn"
+export type StepFieldKey = "poaReceivedOn" | "sealCertIssuedOn" | "answeredOn" | "appliedOn" | "applicationId" | "approvedOn" | "facilityId" | "businessId" | "completedOn" | "invoicedOn" | "invoiceNumber" | "paidOn"
 export type StepField = { key: StepFieldKey; label: string; type: "date" | "text"; hint?: string }
 
 export type NextStep = {
@@ -46,6 +47,8 @@ export type NextStep = {
   main: StepField & { type: "date" }
   /** いっしょに入れられる欄（空でもよい） */
   more: StepField[]
+  /** main に今の値があっても今日から始める（取り直した印鑑証明など、新しい日を入れるとき） */
+  fresh?: boolean
 }
 
 /**
@@ -89,6 +92,35 @@ export function nextStep(kind: ProcedureKind, status: ProcedureStatus): NextStep
     case "on_hold":
     case "correcting":
     case "closed":
+      return null
+  }
+}
+
+/** 注意から直す入口：その欄だけの小さな画面か、カードの中の欄（書類・不備）へ動くか */
+export type AlertFix = { kind: "fields"; step: NextStep } | { kind: "scroll"; label: string; target: "documents" | "defects" }
+
+/**
+ * 注意ごとの直し方。直すことがはっきりしているものだけ出す：
+ * 印鑑証明は期限切れのときだけ（近いだけなら申請すればよい）、告知は回答待ちのときだけ（7日たてば了承とみなして進める）。
+ * 年度の締切は待つしかなく、動いていないものは「次にやること」で進めるので無し
+ */
+export function alertFix(alert: Pick<Alert, "kind" | "level" | "dueOn">, today: string): AlertFix | null {
+  switch (alert.kind) {
+    case "seal":
+      return alert.level === "danger"
+        ? {
+            kind: "fields",
+            step: { action: "印鑑証明を取り直した", main: { key: "sealCertIssuedOn", label: "新しい印鑑証明の発行日", type: "date", hint: "申請時点で発行から3か月以内" }, more: [], fresh: true },
+          }
+        : null
+    case "notice":
+      return alert.dueOn && today < alert.dueOn ? { kind: "fields", step: { action: "回答があった", main: { key: "answeredOn", label: "お客様の回答日", type: "date" }, more: [] } } : null
+    case "correction":
+      return { kind: "scroll", label: "補正を見る", target: "defects" }
+    case "noticeUnsaved":
+      return { kind: "scroll", label: "書類を置く", target: "documents" }
+    case "deadline":
+    case "stalled":
       return null
   }
 }
