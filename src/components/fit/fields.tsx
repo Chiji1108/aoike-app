@@ -10,11 +10,12 @@ import { cn } from "@/lib/utils"
 
 type Common = { label: string; hint?: React.ReactNode; className?: string; testId?: string }
 
-function Field({ label, hint, className, htmlFor, children }: Common & { htmlFor: string; children: React.ReactNode }) {
+function Field({ label, hint, className, htmlFor, required, children }: Common & { htmlFor: string; required?: boolean; children: React.ReactNode }) {
   return (
     <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
         {label}
+        {required && <span className="rounded bg-destructive/10 px-1 text-[10px] leading-4 font-medium text-destructive">必須</span>}
       </Label>
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
@@ -22,11 +23,20 @@ function Field({ label, hint, className, htmlFor, children }: Common & { htmlFor
   )
 }
 
-export function TextField({ value, onChange, type = "text", placeholder, ...common }: Common & { value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
+/** required は見出しに「必須」を付け、空のまま送ろうとするとブラウザがその欄で止める */
+export function TextField({
+  value,
+  onChange,
+  type = "text",
+  placeholder,
+  required,
+  disabled,
+  ...common
+}: Common & { value: string; onChange: (v: string) => void; type?: string; placeholder?: string; required?: boolean; disabled?: boolean }) {
   const id = useId()
   return (
-    <Field {...common} htmlFor={id}>
-      <Input id={id} type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="h-9" data-testid={common.testId} />
+    <Field {...common} htmlFor={id} required={required}>
+      <Input id={id} type={type} value={value} placeholder={placeholder} required={required} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="h-9" data-testid={common.testId} />
     </Field>
   )
 }
@@ -80,6 +90,19 @@ export function CheckField({ checked, onChange, label, className, testId }: { ch
       <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} data-testid={testId} />
       <Label htmlFor={id}>{label}</Label>
     </div>
+  )
+}
+
+/** フォームのひとまとまり（見出しつき）。2つ目からは上に線を引いて分ける */
+export function FormSection({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="grid gap-3 border-t pt-5 first:border-t-0 first:pt-0">
+      <h3 id={id} className="text-sm font-semibold">
+        {title}
+      </h3>
+      <div className={cn("grid gap-3", className)}>{children}</div>
+    </section>
   )
 }
 

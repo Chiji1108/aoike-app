@@ -268,7 +268,7 @@ function CaseDialog({ fitCase, onClose, onSaved }: { fitCase: FitCase; onClose: 
             <Button type="button" variant="ghost" onClick={onClose}>
               やめる
             </Button>
-            <Button type="submit" disabled={saving || !values.name.trim()} data-testid="fit-case-save">
+            <Button type="submit" disabled={saving} data-testid="fit-case-save">
               {saving && <Loader2 className="animate-spin" />}
               保存
             </Button>
