@@ -29,6 +29,28 @@ import type { FileView } from "@/server/fit-store"
 
 export type CasePage = NonNullable<Awaited<ReturnType<typeof getCasePageFn>>>
 
+/** 案件を読み込んでいる間の枠（押したらすぐ出す。形は案件の枠と同じ） */
+export function CasePanelLoading({ onClose, className }: { onClose: () => void; className?: string }) {
+  return (
+    <aside className={cn("flex min-h-0 flex-col bg-background", className)} aria-label="案件" aria-busy="true" data-testid="fit-case-panel-loading">
+      <header className="flex items-start gap-3 border-b px-5 pt-4 pb-3">
+        <div className="grid min-w-0 flex-1 gap-2 py-1">
+          <div className="h-6 w-48 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-64 animate-pulse rounded bg-muted" />
+        </div>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="閉じる" title="閉じる" data-testid="fit-case-close">
+          <X />
+        </Button>
+      </header>
+      <div className="grid gap-4 p-4">
+        <span className="sr-only">読み込んでいます</span>
+        <div className="h-40 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="h-24 animate-pulse rounded-2xl bg-muted/60" />
+      </div>
+    </aside>
+  )
+}
+
 /**
  * 案件の枠（表の右に出す。狭い画面では画面いっぱい）。上に顧客名と操作、下はタブで手続・案件と設備・変更の履歴。
  * 表を出したまま、何件も順に見て直せるように
