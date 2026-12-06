@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { ArrowRight, CalendarDays, ExternalLink, FileSpreadsheet, Globe, Sun, type LucideIcon } from "lucide-react"
+import { ArrowRight, CalendarDays, ExternalLink, Eye, FileSpreadsheet, Globe, Sun, type LucideIcon } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
 import { APP_NAME } from "@/lib/constants"
 import { formatDateLong, reiwaOf, todayIso, weekdayLabel } from "@/lib/period"
@@ -25,8 +25,9 @@ const TOOLS: Tool[] = [
   { name: "FIT 申請", description: "SHARP から受託する太陽光の FIT 申請の事件簿と、週次の案件表", icon: Sun, to: "/fit", tone: "amber" },
 ]
 
-/** app.aoike.jp の外のページ */
-const LINKS: { name: string; description: string; icon: LucideIcon; href: string }[] = [
+/** ツールの外のページ。どれも別のタブで開く（SHARP 様の画面からは、このポータルに戻るリンクが無いため） */
+const LINKS: { name: string; description: string; icon: LucideIcon; href: string; testId?: string }[] = [
+  { name: "SHARP 様の画面", description: "SHARP 様から見える FIT 申請の案件表", icon: Eye, href: "/sharp", testId: "portal-sharp-view" },
   { name: "ホームページ", description: "事務所のホームページ", icon: Globe, href: "https://www.aoike.jp" },
 ]
 
@@ -53,15 +54,15 @@ function PortalPage() {
       <section className="mt-10">
         <h2 className="mb-3 text-xs font-medium tracking-wide text-muted-foreground">リンク</h2>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {LINKS.map(({ name, description, icon: Icon, href }) => (
+          {LINKS.map(({ name, description, icon: Icon, href, testId }) => (
             <li key={name}>
-              <a href={href} className="group flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/50">
+              <a href={href} target="_blank" rel="noopener" data-testid={testId} className="group flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/50">
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">{name}</span>
                   <span className="block truncate text-xs text-muted-foreground">{description}</span>
                 </span>
-                <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-label="別の URL で開く" />
+                <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-label="別のタブで開く" />
               </a>
             </li>
           ))}

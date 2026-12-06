@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link, useLocation } from "@tanstack/react-router"
-import { Archive, BookOpen, CircleAlert, CircleCheck, FileUp, Layers, MapPin, PanelLeftClose, PanelLeftOpen, Plus, ReceiptText, Settings, Timer, Wallet, type LucideIcon } from "lucide-react"
+import { Archive, BookOpen, CircleAlert, CircleCheck, ExternalLink, Eye, FileUp, Layers, MapPin, PanelLeftClose, PanelLeftOpen, Plus, ReceiptText, Settings, Timer, Wallet, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useStoredState } from "@/lib/use-stored-state"
 import { DEFAULT_FIT_VIEW, FIT_VIEWS, FIT_VIEW_HINTS, FIT_VIEW_LABELS, type FitView } from "@/lib/fit/views"
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * 事務所の FIT の画面の左のメニュー。いちばん上に「申込を受け付ける」、次に案件の表の見方（件数つき）、
- * その下に週や月に一度出すもの（週次の案件表・請求・事件簿）、いちばん下に設定。狭い画面では上に横並び（FitMobileNav）
+ * その下に週や月に一度出すもの（週次の案件表・請求・事件簿）と SHARP 様の画面（別のタブで開く）、いちばん下に設定。狭い画面では上に横並び（FitMobileNav）
  */
 
 const VIEW_ICONS: Record<FitView, LucideIcon> = {
@@ -26,6 +26,8 @@ const OUTPUTS: { to: PagePath; label: string; icon: LucideIcon }[] = [
   { to: "/fit/billing", label: "請求", icon: ReceiptText },
   { to: "/fit/book", label: "事件簿", icon: BookOpen },
 ]
+/** SHARP 様の案件表（/sharp）。見え方を FIT の画面と見比べられるよう別のタブで開く（/sharp からは FIT に戻るリンクが無いため） */
+const SHARP_VIEW = { href: "/sharp", label: "SHARP 様の画面", title: "SHARP 様からの見え方を、別のタブで開きます" }
 const SETTINGS: { to: PagePath; label: string; icon: LucideIcon; testId: string }[] = [
   { to: "/fit/settings", label: "設定", icon: Settings, testId: "menu-fit-settings" },
   { to: "/fit/retention", label: "書類の保存期間", icon: Archive, testId: "menu-fit-retention" },
@@ -166,6 +168,17 @@ export function FitSidebar({ counts }: { counts: Record<FitView, number> }) {
             {label(text)}
           </Link>
         ))}
+        <a href={SHARP_VIEW.href} target="_blank" rel="noopener" title={SHARP_VIEW.title} className={itemClass} data-testid="fit-sharp-view">
+          <Eye className="size-4 shrink-0" />
+          {collapsed ? (
+            <span className="sr-only">{SHARP_VIEW.label}（別のタブ）</span>
+          ) : (
+            <>
+              <span className="flex-1 truncate">{SHARP_VIEW.label}</span>
+              <ExternalLink className="size-3.5 shrink-0" aria-label="別のタブ" />
+            </>
+          )}
+        </a>
       </div>
 
       <div className="mt-auto grid gap-0.5 border-t pt-3">
@@ -200,7 +213,16 @@ export function FitMobileNav({ counts }: { counts: Record<FitView, number> }) {
           <span className="text-xs num">{counts[v]}</span>
         </Link>
       ))}
-      {[...OUTPUTS, ...SETTINGS].map(({ to, label }) => (
+      {OUTPUTS.map(({ to, label }) => (
+        <Link key={to} to={to} className={chip} activeProps={{ className: "border-foreground font-medium text-foreground" }}>
+          {label}
+        </Link>
+      ))}
+      <a href={SHARP_VIEW.href} target="_blank" rel="noopener" title={SHARP_VIEW.title} className={chip}>
+        {SHARP_VIEW.label}
+        <ExternalLink className="size-3.5" aria-label="別のタブ" />
+      </a>
+      {SETTINGS.map(({ to, label }) => (
         <Link key={to} to={to} className={chip} activeProps={{ className: "border-foreground font-medium text-foreground" }}>
           {label}
         </Link>
