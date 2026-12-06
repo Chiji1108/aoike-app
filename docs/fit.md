@@ -141,6 +141,10 @@ D1 `aoike-fit`（`FIT_DB`、マイグレーションは `drizzle/fit/`）。日�
 - **お試し用のデータ**：`wrangler.jsonc` の vars の `SHARP_DATA` が `"demo"` のあいだ、`/sharp` は本物の D1（FIT_DB）ではなく、お試し用の D1（FIT_DEMO_DB・`aoike-fit-demo`。FIT_DB と同じマイグレーション）を読み書きする。サンプルを本物に入れると事件簿の番号が進み、事件簿・請求・案件表に混ざるため。画面の上に「お試し用」と出る
   - サンプル（架空の「見本」の案件。`server/fit-demo.ts` の `DEMO_CASES`）は、事務所のアカウントで `/sharp` を開き「サンプルを入れ直す」で入れる。お試し用の D1 を空にしてから入れ直すので、SHARP 様が入れた値も消える。受付日は今日からの日数で決まる
   - 本番で使ってもらうときは `SHARP_DATA` を `"live"` にしてデプロイする（お知らせとボタンが消え、本物の D1 を見る）
+- **事務所のお試し**：右上のメニューの「お試し用のデータで見る」で、事務所の FIT の画面（トップ・手続・案件・週次の案件表・請求・事件簿・設定）も、お試し用の D1 を見る。SHARP 様の画面のお試しと同じデータなので、両方の画面のつながりを確かめられる。新しい職員の練習にも使える
+  - お試し中は、見出しの下に黄色の帯（「本物に戻る」つき）。メニューから「サンプルを入れ直す」もできる
+  - 切り替えはこの端末のこのログインだけ。cookie（`fit-demo`）にそのときのセッションの id を入れ、いまのセッションと同じときだけお試しにする（`lib/fit/demo-mode.ts`・`server/fit-db.ts` の `fitMiddleware`）。ログインし直すと本物に戻る（本物の申込をお試しに入れてしまわないように）
+  - お試しのデータには書類を置けない（書類の R2 は本物と同じバケットなので、入れ直すと書類だけが残ってしまうため）
 
 ## ディレクトリ構成（このツールのもの）
 
@@ -152,7 +156,8 @@ src/
   server/fit-store.ts           D1 の読み書き（better-sqlite3 でもテストする）
   server/fit-fns.ts             サーバー関数（Zod で入力を確かめる、要ログイン）
   server/sharp-fns.ts           SHARP 様用の画面のサーバー関数
-  server/fit-demo.ts            SHARP 様のお試し用のサンプル（FIT_DEMO_DB に入れる）
+  server/fit-demo.ts            お試し用のサンプル（FIT_DEMO_DB に入れる）
+  server/fit-db.ts              事務所の FIT の D1 の選び方（お試しの切り替え）
   server/fit-file-routes.ts     書類のアップロード・ダウンロード（routes/api/fit/）
   db/fit-schema.ts              Drizzle スキーマ
   lib/fit/                      決まった値・番号・受任日・状況・設定と報酬表・期限と注意・案件表の行と比べ方・Excel

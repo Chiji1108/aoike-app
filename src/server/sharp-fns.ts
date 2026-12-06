@@ -1,11 +1,9 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
-import { getFitDemoDb, getSharpFitDb, sharpUsesDemo } from "@/db"
-import { todayIso } from "@/lib/period"
+import { getSharpFitDb, sharpUsesDemo } from "@/db"
 import { SHARP_CELLS, SHARP_WRITABLE } from "@/lib/fit/sharp"
 import { isFinished, weeklyValues } from "@/lib/fit/weekly"
-import { resetDemo } from "./fit-demo"
-import { authMiddleware, sharpMiddleware } from "./middleware"
+import { sharpMiddleware } from "./middleware"
 import * as store from "./fit-store"
 
 /**
@@ -49,12 +47,4 @@ export const saveSharpCellFn = createServerFn({ method: "POST" })
     if (cell.field === "commonId") await store.updateCase(db, fitCase.id, { commonId: data.value || null }, by)
     else if (cell.target === "case") await store.updateCase(db, fitCase.id, { [cell.field]: data.value }, by)
     else await store.updateProcedure(db, procedure.id, { [cell.field]: data.value }, by)
-  })
-
-/** お試し用の D1 を空にして、サンプルを入れ直す（事務所アカウントだけ。本物の D1 には触らない） */
-export const resetSharpDemoFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    if (!sharpUsesDemo()) throw new Error("SHARP 様の画面は本物のデータを見ているので、サンプルは入れ直せません")
-    await resetDemo(getFitDemoDb(), todayIso(), actor(context))
   })

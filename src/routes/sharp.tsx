@@ -31,7 +31,8 @@ import { WEEKLY_DATE_COLUMNS } from "@/lib/fit/weekly"
 import { useStoredState } from "@/lib/use-stored-state"
 import { cn } from "@/lib/utils"
 import { getSessionFn } from "@/server/session"
-import { listSharpRowsFn, resetSharpDemoFn, saveSharpCellFn } from "@/server/sharp-fns"
+import { resetFitDemoFn } from "@/server/fit-db"
+import { listSharpRowsFn, saveSharpCellFn } from "@/server/sharp-fns"
 
 /** SHARP 様用の案件表（週次の案件表と同じ15列）。SHARP 用アカウントと、見え方を確かめる事務所アカウントが開ける */
 export const Route = createFileRoute("/sharp")({
@@ -248,7 +249,7 @@ function DemoMenu() {
     if (!window.confirm("お試し用のデータを消して、サンプルを入れ直します。SHARP 様が入れた値も消えます。よろしいですか？")) return
     setBusy(true)
     try {
-      await resetSharpDemoFn()
+      await resetFitDemoFn()
       await router.invalidate()
       toast.success("サンプルを入れ直しました")
     } catch (e) {

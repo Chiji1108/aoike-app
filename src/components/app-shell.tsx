@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { Archive, BookOpen, Table2, CalendarDays, FileUp, House, KeyRound, List, LogOut, Menu, ReceiptText, ScrollText, Settings, Users, type LucideIcon } from "lucide-react"
 import { BrandMark } from "@/components/brand"
+import { FitDemoBanner, FitDemoMenuItems } from "@/components/fit/demo-mode"
 import { ChangePasswordDialog } from "@/components/change-password-dialog"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,7 +21,8 @@ type NavItem = { to: ToolPath; label: string; icon: LucideIcon }
 /** 右上のメニューに足す項目（パスワード変更・ログアウトの上に出る） */
 type MenuItem = NavItem & { testId?: string }
 /** account はそのページを使うアカウント（左上の事務所名とログアウトの行き先。ふだんは事務所） */
-type Tool = { nav: NavItem[]; menu?: MenuItem[]; wide?: boolean; account?: UserRole }
+/** Banner は見出しのすぐ下に出す帯、MenuItems は右上のメニューに足す項目（どちらもそのツールのページだけ） */
+type Tool = { nav: NavItem[]; menu?: MenuItem[]; wide?: boolean; account?: UserRole; Banner?: React.ComponentType; MenuItems?: React.ComponentType }
 
 /** 勤怠のページの切り替え */
 export const KINTAI: Tool = {
@@ -53,6 +55,8 @@ export const FIT: Tool = {
     { to: "/fit/retention", label: "書類の保存期間", icon: Archive, testId: "menu-fit-retention" },
   ],
   wide: true,
+  Banner: FitDemoBanner,
+  MenuItems: FitDemoMenuItems,
 }
 
 /** SHARP 様用の画面（FIT の案件表だけ） */
@@ -127,6 +131,7 @@ export function AppShell({
                     {label}
                   </DropdownMenuItem>
                 ))}
+                {tool?.MenuItems && <tool.MenuItems />}
                 <DropdownMenuItem onClick={() => setPwOpen(true)}>
                   <KeyRound />
                   パスワード変更
@@ -141,6 +146,8 @@ export function AppShell({
           </div>
         </div>
       </header>
+
+      {tool?.Banner && <tool.Banner />}
 
       <main className={cn(fill ? "relative flex min-h-0 flex-1 flex-col" : ["mx-auto px-4 pt-6 pb-16 sm:px-6 sm:pt-8", width])}>
         {children}

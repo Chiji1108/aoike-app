@@ -1,16 +1,15 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { env } from "cloudflare:workers"
-import { getFitDb } from "@/db"
 import { CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "@/lib/fit/types"
 import { EQUIPMENT_KINDS, MANUAL_CHECKS } from "@/lib/fit/checks"
 import { settingsSchema } from "@/lib/fit/settings"
 import { compareWeekly, weeklyTargets, weeklyValues } from "@/lib/fit/weekly"
 import { todayIso } from "@/lib/period"
-import { authMiddleware } from "./middleware"
+import { fitMiddleware } from "./fit-db"
 import * as store from "./fit-store"
 
-/** FIT 申請のサーバー関数（事務所アカウントでのログインが必要。入力は Zod で確かめる） */
+/** FIT 申請のサーバー関数（事務所アカウントでのログインが必要。入力は Zod で確かめる）。D1 は context.db（お試しを選んでいればお試し用。fit-db.ts） */
 
 const id = z.string().min(1).max(64)
 
@@ -84,56 +83,56 @@ const defectSchema = z.object({
 
 /** 手続の一覧とトップ：手続と、期限の見張りに使う設定 */
 export const listProceduresFn = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async () => {
-    const db = getFitDb()
+  .middleware([fitMiddleware])
+  .handler(async ({ context }) => {
+    const db = context.db
     const [rows, settings] = await Promise.all([store.listProcedures(db), store.getSettings(db)])
     return { rows, settings }
   })
 
 export const getSettingsFn = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(() => store.getSettings(getFitDb()))
+  .middleware([fitMiddleware])
+  .handler(({ context }) => store.getSettings(context.db))
 
 export const saveSettingsFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(settingsSchema)
-  .handler(({ data }) => store.saveSettings(getFitDb(), data))
+  .handler(({ data, context }) => store.saveSettings(context.db, data))
 
 /** 申込書を受け付けたとき：案件と最初の手続を作る */
 export const createCaseFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ fitCase: caseSchema, kind: z.enum(PROCEDURE_KINDS), receivedOn: isoDate }))
-  .handler(({ data, context }) => store.createCase(getFitDb(), data.fitCase, { kind: data.kind, receivedOn: data.receivedOn }, actor(context)))
+  .handler(({ data, context }) => store.createCase(context.db, data.fitCase, { kind: data.kind, receivedOn: data.receivedOn }, actor(context)))
 
 /** 案件の画面（手続の編集で報酬表の額を見せるので、報酬表もつける）。案件が無ければ null */
 export const getCasePageFn = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id }))
-  .handler(async ({ data }) => {
-    const db = getFitDb()
+  .handler(async ({ data, context }) => {
+    const db = context.db
     const [page, settings] = await Promise.all([store.getCasePage(db, data.id), store.getSettings(db)])
     return page ? { ...page, feeTables: settings.feeTables } : null
   })
 
 /** 案件を直す（案件の画面はすべての項目を、手続の一覧のセルは1項目だけを送る） */
 export const updateCaseFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id, fitCase: caseSchema.partial() }))
-  .handler(({ data, context }) => store.updateCase(getFitDb(), data.id, data.fitCase, actor(context)))
+  .handler(({ data, context }) => store.updateCase(context.db, data.id, data.fitCase, actor(context)))
 
 export const addProcedureFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ caseId: id, kind: z.enum(PROCEDURE_KINDS), receivedOn: isoDate }))
-  .handler(({ data, context }) => store.addProcedure(getFitDb(), data.caseId, data.kind, data.receivedOn, actor(context)))
+  .handler(({ data, context }) => store.addProcedure(context.db, data.caseId, data.kind, data.receivedOn, actor(context)))
 
 export const updateProcedureFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id, patch: procedurePatchSchema }))
-  .handler(({ data, context }) => store.updateProcedure(getFitDb(), data.id, data.patch, actor(context)))
+  .handler(({ data, context }) => store.updateProcedure(context.db, data.id, data.patch, actor(context)))
 
 export const saveEquipmentFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(
     z.object({
       caseId: id,
@@ -152,27 +151,27 @@ export const saveEquipmentFn = createServerFn({ method: "POST" })
       useOutput: z.boolean().optional(),
     }),
   )
-  .handler(({ data, context }) => store.saveEquipment(getFitDb(), data.caseId, data.items, actor(context), data.useOutput))
+  .handler(({ data, context }) => store.saveEquipment(context.db, data.caseId, data.items, actor(context), data.useOutput))
 
 export const setInvoiceFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ ids: z.array(id).min(1).max(1000), invoiceNumber: text(50).min(1, "請求書番号を入れてください"), invoicedOn: isoDate }))
-  .handler(({ data, context }) => store.setInvoice(getFitDb(), data.ids, data.invoiceNumber, data.invoicedOn, actor(context)))
+  .handler(({ data, context }) => store.setInvoice(context.db, data.ids, data.invoiceNumber, data.invoicedOn, actor(context)))
 
 export const addDefectFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ procedureId: id, defect: defectSchema }))
-  .handler(({ data, context }) => store.addDefect(getFitDb(), data.procedureId, data.defect, actor(context)))
+  .handler(({ data, context }) => store.addDefect(context.db, data.procedureId, data.defect, actor(context)))
 
 export const updateDefectFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id, defect: defectSchema.partial() }))
-  .handler(({ data, context }) => store.updateDefect(getFitDb(), data.id, data.defect, actor(context)))
+  .handler(({ data, context }) => store.updateDefect(context.db, data.id, data.defect, actor(context)))
 
 export const deleteDefectFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id }))
-  .handler(({ data, context }) => store.deleteDefect(getFitDb(), data.id, actor(context)))
+  .handler(({ data, context }) => store.deleteDefect(context.db, data.id, actor(context)))
 
 // ---- 週次の案件表 ----
 
@@ -185,18 +184,18 @@ async function currentWeekly(db: store.Db) {
 
 /** 出す前の確認（前回から変わった行）と、出した記録 */
 export const weeklyPreviewFn = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async () => {
-    const db = getFitDb()
+  .middleware([fitMiddleware])
+  .handler(async ({ context }) => {
+    const db = context.db
     const [{ previous, rows }, reports] = await Promise.all([currentWeekly(db), store.listWeeklyReports(db)])
     return { rows, hasPrevious: previous !== null, reports }
   })
 
 /** 案件表を出して記録する（記録した行と、前回と比べた印を返す。Excel は画面で作る） */
 export const exportWeeklyFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async () => {
-    const db = getFitDb()
+  .middleware([fitMiddleware])
+  .handler(async ({ context }) => {
+    const db = context.db
     const { all, previous, rows } = await currentWeekly(db)
     const meta = await store.saveWeeklyReport(
       db,
@@ -208,10 +207,10 @@ export const exportWeeklyFn = createServerFn({ method: "POST" })
 
 /** 前に出した案件表を、そのときと同じ印で出し直す */
 export const getWeeklyReportFn = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id }))
-  .handler(async ({ data }) => {
-    const report = await store.getWeeklyReport(getFitDb(), data.id)
+  .handler(async ({ data, context }) => {
+    const report = await store.getWeeklyReport(context.db, data.id)
     if (!report) return null
     const all = Object.entries(report.rows).map(([id, values]) => ({ id, values }))
     return { meta: report.meta, rows: compareWeekly(weeklyTargets(all, report.previous), report.previous) }
@@ -220,32 +219,32 @@ export const getWeeklyReportFn = createServerFn({ method: "GET" })
 // ---- 書類のゴミ箱 ----
 
 export const trashFileFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id }))
-  .handler(({ data, context }) => store.trashFile(getFitDb(), data.id, context.session.user.id))
+  .handler(({ data, context }) => store.trashFile(context.db, data.id, context.session.user.id))
 
 export const restoreFileFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ id }))
-  .handler(({ data }) => store.restoreFile(getFitDb(), data.id))
+  .handler(({ data, context }) => store.restoreFile(context.db, data.id))
 
 // ---- 書類の保存期間 ----
 
 /** 保存期間が過ぎて消してよい書類（消す前に確かめる一覧） */
 export const purgeableFilesFn = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async () => {
-    const db = getFitDb()
+  .middleware([fitMiddleware])
+  .handler(async ({ context }) => {
+    const db = context.db
     const { retentionYears } = await store.getSettings(db)
     return { retentionYears, rows: await store.purgeableFiles(db, retentionYears, todayIso()) }
   })
 
 /** 選んだ書類を消す（期間が過ぎていないものは消さない）。消した数を返す */
 export const purgeFilesFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([fitMiddleware])
   .validator(z.object({ ids: z.array(id).min(1).max(5000) }))
-  .handler(async ({ data }) => {
-    const db = getFitDb()
+  .handler(async ({ data, context }) => {
+    const db = context.db
     const { retentionYears } = await store.getSettings(db)
     return store.purgeFiles(db, env.FIT_FILES, data.ids, retentionYears, todayIso())
   })
