@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs"
 import { OFFICE_NAME } from "../constants"
 import { parseDate } from "../period"
-import { WEEKLY_COLUMNS, WEEKLY_DATE_COLUMNS, isUpdated, type WeeklyRow } from "./weekly"
+import { WEEKLY_COLUMNS, WEEKLY_DATE_COLUMNS, isUpdated, type WeeklyRow, type WeeklyValues } from "./weekly"
 
 /**
  * SHARP への週次の案件表の Excel。「全件」（進んでいる案件）と「前回からの変更」（前回から足した・変わった行だけ）の2シート。
@@ -48,3 +48,21 @@ export async function weeklyXlsx(rows: WeeklyRow[]): Promise<Uint8Array> {
 
 /** ファイル名（出した日） */
 export const weeklyFileName = (date: string) => `FIT案件表_${OFFICE_NAME}_${date}.xlsx`
+
+/**
+ * SHARP の画面（/sharp）から出す案件表。週次と同じ15列・見出し・列幅で、渡した行（画面に出ている行）を1シートに。
+ * 前回との比べはしないので、変更の印は付けない
+ */
+export async function sharpXlsx(rows: readonly WeeklyValues[]): Promise<Uint8Array> {
+  const wb = new ExcelJS.Workbook()
+  wb.creator = OFFICE_NAME
+  addSheet(
+    wb,
+    "案件表",
+    rows.map((values, i) => ({ id: String(i), values, added: false, changed: values.map(() => false) })),
+  )
+  return new Uint8Array(await wb.xlsx.writeBuffer())
+}
+
+/** SHARP の画面から出すファイル名（出した日。お試し用のデータなら「お試し」を付ける） */
+export const sharpFileName = (date: string, demo: boolean) => `FIT案件表_${OFFICE_NAME}_${date}${demo ? "_お試し" : ""}.xlsx`

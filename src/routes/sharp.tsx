@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { createColumnHelper, useTable, type ColumnSizingState, type SortingState } from "@tanstack/react-table"
-import { Building2, Ellipsis, FlaskConical, Monitor, Pencil, RotateCcw, Search, Sun } from "lucide-react"
+import { Building2, Download, Ellipsis, FlaskConical, Monitor, Pencil, RotateCcw, Search, Sun } from "lucide-react"
 import { toast } from "sonner"
 import { AppShell, SHARP } from "@/components/app-shell"
 import { EditableGrid, gridFeatures as features } from "@/components/table/editable-grid"
@@ -28,6 +28,8 @@ import {
   type StageTone,
 } from "@/lib/fit/sharp"
 import { WEEKLY_DATE_COLUMNS } from "@/lib/fit/weekly"
+import { todayIso } from "@/lib/period"
+import { XLSX_TYPE, saveFile } from "@/lib/save-file"
 import { useStoredState } from "@/lib/use-stored-state"
 import { cn } from "@/lib/utils"
 import { getSessionFn } from "@/server/session"
@@ -169,6 +171,7 @@ function SharpPage() {
           <p>セルを押して選び、もう一度押すか Enter で入力します。Enter で保存され、「保存しました」の知らせから元に戻せます。Delete で空にします。直した記録は青池事務所にも残ります。</p>
           <p>「青池 管理番号」「青池 受付日」「青池 受任日」は、青池事務所の番号と日付です。</p>
           <p>「状況」は、止まっているとき（不備・保留など）はその内容、そうでなければ日付から決まる進み具合です。</p>
+          <p>「Excel に出す」で、いま表に出ている手続（タブ・検索のとおり）を Excel のファイルにできます。Excel の「現在状況」は、止まっているときだけ入ります。</p>
           {demo && <p className="text-sky-800 dark:text-sky-300">いまはお試し用です。載っている案件はすべて架空で、入れた値は本物の案件には入りません。自由にお試しください。</p>}
         </GridHelp>
         <div className="relative order-last w-full sm:order-none sm:ml-2 sm:w-72">
@@ -185,6 +188,7 @@ function SharpPage() {
         <span className="ml-auto text-sm text-muted-foreground num" data-testid="sharp-count">
           {data.length}件
         </span>
+        <ExportButton rows={shown.map((r) => r.original.values)} demo={demo} />
         {demo && office && <DemoMenu />}
       </GridToolbar>
       <ViewTabs views={SHARP_VIEWS} labels={SHARP_VIEW_LABELS} counts={counts} value={view} onChange={setView} testId="sharp-views" />
@@ -238,6 +242,35 @@ function SharpPage() {
         </>
       )}
     </AppShell>
+  )
+}
+
+/** 画面に出ている行（いまのタブ・検索・並び順のとおり）を、週次の案件表と同じ形の Excel にする。事務所の「出した記録」には残さない */
+function ExportButton({ rows, demo }: { rows: Row["values"][]; demo: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      const { sharpXlsx, sharpFileName } = await import("@/lib/fit/weekly-xlsx")
+      saveFile(await sharpXlsx(rows), sharpFileName(todayIso(), demo), XLSX_TYPE)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Excel を作れませんでした")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy || rows.length === 0}
+      onClick={() => void download()}
+      title="いま表に出ている手続を、Excel のファイルにします"
+      data-testid="sharp-export"
+    >
+      <Download />
+      Excel に出す
+    </Button>
   )
 }
 
