@@ -25,7 +25,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.113",
     "@ai-sdk/react": "4.0.193",
-    "@anthropic-ai/sdk": "^0.137.0",
+    "@anthropic-ai/sdk": "^1.0.0",
     "@base-ui/react": "^1.9.0",
     "@geolonia/normalize-japanese-addresses": "3.2.0",
     "@shadcn/react": "^0.3.1",
