@@ -35,9 +35,9 @@ function WeeklyPage() {
   async function exportNow() {
     setBusy("export")
     try {
-      const { meta, rows } = await exportWeeklyFn()
+      const { meta, rows, reused } = await exportWeeklyFn()
       await download(rows, meta.createdAt)
-      toast.success("案件表を出して記録しました")
+      toast.success(reused ? "今日はもう出していて、そのあと変わっていないので、同じ案件表をもう一度出しました" : "案件表を出して記録しました")
       await router.invalidate()
     } catch (e) {
       toast.error(errorMessage(e))

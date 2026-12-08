@@ -350,6 +350,12 @@ export async function latestWeeklyRows(db: Db): Promise<WeeklyRecord | null> {
   return row?.rows ?? null
 }
 
+/** いちばん新しい記録の id と日時（まだ出していなければ null） */
+export async function latestWeeklyReport(db: Db): Promise<{ id: string; createdAt: number } | null> {
+  const [row] = await db.select({ id: fitWeeklyReports.id, createdAt: fitWeeklyReports.createdAt }).from(fitWeeklyReports).orderBy(desc(fitWeeklyReports.createdAt)).limit(1)
+  return row ? { id: row.id, createdAt: row.createdAt.getTime() } : null
+}
+
 /** 出した案件表を記録する（rows は外した行も含めた今のすべての行、previous はそのとき比べた記録） */
 export async function saveWeeklyReport(db: Db, rows: WeeklyRecord, previous: WeeklyRecord | null): Promise<WeeklyReportMeta> {
   const [row] = await db.insert(fitWeeklyReports).values({ rows }).returning()
