@@ -61,7 +61,6 @@ const procedurePatchSchema = z
     approvedOn: optionalDate,
     facilityId: text(50),
     businessId: text(50),
-    noticeSaved: z.boolean(),
     completedOn: optionalDate,
     invoicedOn: optionalDate,
     invoiceNumber: text(50),

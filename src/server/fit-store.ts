@@ -162,7 +162,7 @@ export async function updateProcedure(db: Db, id: string, patch: ProcedurePatch,
   const kindChanged = patch.kind !== undefined && patch.kind !== current.kind && patch.fee === undefined
   const next = { ...current, ...patch, ...(kindChanged && { fee: null }) }
   // 認定通知書は1回しかダウンロードできないので、保存したと印を付けるまで完了通知に進めない
-  if (next.completedOn && !next.noticeSaved && APPROVAL_KINDS.has(next.kind)) throw new Error("認定通知書を保存してから、完了通知日を入れてください")
+  if (next.completedOn && !next.noticeSaved && APPROVAL_KINDS.has(next.kind)) throw new Error("認定通知書を書類に置いてから、完了通知日を入れてください")
   const accepted = acceptedOnOf(next)
   const fee = next.fee == null && accepted ? feeFor(next.kind, accepted, (await getSettings(db)).feeTables) : next.fee
   const set = { ...patch, fee }

@@ -46,7 +46,7 @@ function useCurrentView(): FitView | null {
 
 const viewSearch = (view: FitView) => ({ view: view === DEFAULT_FIT_VIEW ? undefined : view })
 
-/** この幅より狭い画面で案件の枠を開いたら、メニューを自動でアイコンだけにする（表の幅を残すため） */
+/** この幅より狭い画面で案件の枠を開いている間は、メニューをアイコンだけにする（表の幅を残すため） */
 const AUTO_COLLAPSE_QUERY = "(max-width: 1599px)"
 
 /** 画面がメディアクエリに合うか（サーバーで描くときと、描いたすぐあとは false） */
@@ -63,34 +63,19 @@ function useMediaQuery(query: string) {
 }
 
 /**
- * メニューをたたむか。たたむ・広げるは端末ごとに覚える。覚えたのが「広げる」でも、狭い画面で案件の枠を開いている間は自動でたたむ
- * （そのときに広げるボタンを押したら、枠を閉じるまで広げたまま）
+ * メニューをたたむか（アイコンだけ）。ふだんは押したときだけ変わり、端末ごとに覚える。
+ * 狭い画面で案件の枠を開いている間（auto）だけは、いつもたたみ、広げるボタンも出さない（閉じれば覚えた形に戻る）
  */
 function useSidebarCollapsed() {
   const [stored, setStored] = useStoredState<boolean>("fit-sidebar-collapsed", false)
   const caseOpen = !!(useLocation().search as { case?: string }).case
-  const narrow = useMediaQuery(AUTO_COLLAPSE_QUERY)
-  const auto = caseOpen && narrow
-  const [keepOpen, setKeepOpen] = useState(false)
-  useEffect(() => {
-    if (!auto) setKeepOpen(false)
-  }, [auto])
-  const collapsed = stored || (auto && !keepOpen)
-  const toggle = () => {
-    if (collapsed) {
-      setStored(false)
-      if (auto) setKeepOpen(true)
-    } else {
-      setStored(true)
-      setKeepOpen(false)
-    }
-  }
-  return { collapsed, toggle }
+  const auto = useMediaQuery(AUTO_COLLAPSE_QUERY) && caseOpen
+  return { collapsed: stored || auto, auto, toggle: () => setStored(!stored) }
 }
 
 export function FitSidebar({ counts }: { counts: Record<FitView, number> }) {
   const current = useCurrentView()
-  const { collapsed, toggle } = useSidebarCollapsed()
+  const { collapsed, auto, toggle } = useSidebarCollapsed()
   // 覚えた形は描いたあとに読むので、はじめの1回は動かさない（開いてからたたむ動きを見せない）
   const [animate, setAnimate] = useState(false)
   useEffect(() => {
@@ -188,10 +173,13 @@ export function FitSidebar({ counts }: { counts: Record<FitView, number> }) {
             {label(text)}
           </Link>
         ))}
-        <button type="button" onClick={toggle} className={cn(itemClass, "w-full")} title={collapsed ? "メニューを広げる" : "メニューをたたむ"} aria-expanded={!collapsed} data-testid="fit-sidebar-toggle">
-          {collapsed ? <PanelLeftOpen className="size-4 shrink-0" /> : <PanelLeftClose className="size-4 shrink-0" />}
-          {label(collapsed ? "メニューを広げる" : "メニューをたたむ")}
-        </button>
+        {/* 枠を開いていて自動でたたんでいる間は、押しても広がらないので出さない */}
+        {!auto && (
+          <button type="button" onClick={toggle} className={cn(itemClass, "w-full")} title={collapsed ? "メニューを広げる" : "メニューをたたむ"} aria-expanded={!collapsed} data-testid="fit-sidebar-toggle">
+            {collapsed ? <PanelLeftOpen className="size-4 shrink-0" /> : <PanelLeftClose className="size-4 shrink-0" />}
+            {label(collapsed ? "メニューを広げる" : "メニューをたたむ")}
+          </button>
+        )}
       </div>
     </nav>
   )
