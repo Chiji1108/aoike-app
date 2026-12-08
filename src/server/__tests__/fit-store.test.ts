@@ -111,7 +111,7 @@ describe("FIT の案件・手続", () => {
   test("認定の手続は、認定通知書を保存するまで完了通知日を入れられない（届出は入れられる）", async () => {
     const { db } = migratedFitDb()
     const { caseId, procedureId } = await createCase(db, caseInput(), { kind: "new", receivedOn: "2026-11-02" }, by)
-    await expect(updateProcedure(db, procedureId, { completedOn: "2026-12-02" }, by)).rejects.toThrow("認定通知書を保存してから")
+    await expect(updateProcedure(db, procedureId, { completedOn: "2026-12-02" }, by)).rejects.toThrow("認定通知書を書類に置いてから")
     await updateProcedure(db, procedureId, { noticeSaved: true, completedOn: "2026-12-02" }, by)
     expect((await getProcedure(db, procedureId))!.completedOn).toBe("2026-12-02")
     const change = await addProcedure(db, caseId, "pre_change", "2027-02-01", by)

@@ -128,9 +128,16 @@ test("FIT: 認定通知書を保存するまで完了通知日を入れられな
     await p.getByTestId("proc-approved").fill("2026-12-01")
     await p.getByTestId("proc-completed").fill("2026-12-02")
   })
-  await expect(page.getByText("認定通知書を保存してから")).toBeVisible()
-  await page.getByTestId("proc-notice-saved").click()
-  await page.getByTestId("proc-save").click()
+  await expect(page.getByText("認定通知書を書類に置いてから")).toBeVisible()
+  // 認定通知書を置くと「保存済み」になり、完了通知日を入れられる（手で印を付ける欄は無い）
+  await page.keyboard.press("Escape")
+  const docs = page.getByTestId("fit-documents")
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), docs.locator("[data-type=approval_notice]").click()])
+  await chooser.setFiles({ name: "認定通知書.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 notice") })
+  await expect(page.getByTestId("fit-procedure")).toContainText("保存済み")
+  await editProcedure(page, async (p) => {
+    await p.getByTestId("proc-completed").fill("2026-12-02")
+  })
   await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("完了通知済")
 
   await open(page, "/fit")
@@ -204,7 +211,6 @@ test("FIT: 「対応が要る」に期限が近いもの（印鑑証明）が、
     await p.getByTestId("proc-poa").fill(shifted({}))
     await p.getByTestId("proc-applied").fill(shifted({}))
     await p.getByTestId("proc-approved").fill(shifted({}))
-    await p.getByTestId("proc-notice-saved").click()
   })
   await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("認定済")
   await open(page, "/fit?view=address")
@@ -237,9 +243,6 @@ test("FIT: 書類を置くと書類チェックが「届いた」になり、置
 
   await put("approval_notice", "認定通知書.pdf")
   await expect(page.getByTestId("fit-procedure")).toContainText("保存済み")
-  await page.getByTestId("fit-procedure-edit").click()
-  await expect(page.getByTestId("proc-notice-saved")).toHaveAttribute("data-checked", "")
-  await page.keyboard.press("Escape")
 
   // 置き間違えた認定通知書をゴミ箱に入れると、保存した印が外れる。戻すと付く
   const notice = docs.getByTestId("doc-file").filter({ hasText: "認定通知書.pdf" })

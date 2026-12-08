@@ -31,7 +31,6 @@ type Values = {
   approvedOn: string
   facilityId: string
   businessId: string
-  noticeSaved: boolean
   completedOn: string
   invoicedOn: string
   invoiceNumber: string
@@ -64,7 +63,6 @@ function valuesOf(p: FitProcedure): Values {
     approvedOn: s(p.approvedOn),
     facilityId: p.facilityId,
     businessId: p.businessId,
-    noticeSaved: p.noticeSaved,
     completedOn: s(p.completedOn),
     invoicedOn: s(p.invoicedOn),
     invoiceNumber: p.invoiceNumber,
@@ -201,7 +199,6 @@ export function ProcedureDialog({
               <DateField label={values.kind === "new" ? "認定日" : "完了日"} value={values.approvedOn} onChange={(v) => set("approvedOn", v)} testId="proc-approved" />
               <TextField label="設備ID" value={values.facilityId} onChange={(v) => set("facilityId", v)} hint={values.kind === "new" ? "新規は認定のときに付く" : "変更系は受付のときに入れる"} />
               <TextField label="事業者ID" value={values.businessId} onChange={(v) => set("businessId", v)} />
-              <CheckField label="認定通知書を保存した" checked={values.noticeSaved} onChange={(v) => set("noticeSaved", v)} testId="proc-notice-saved" />
             </Group>
 
             <Group title="完了・請求">

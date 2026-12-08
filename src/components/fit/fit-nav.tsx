@@ -46,46 +46,10 @@ function useCurrentView(): FitView | null {
 
 const viewSearch = (view: FitView) => ({ view: view === DEFAULT_FIT_VIEW ? undefined : view })
 
-/** この幅より狭い画面で案件の枠を開いたら、メニューを自動でアイコンだけにする（表の幅を残すため） */
-const AUTO_COLLAPSE_QUERY = "(max-width: 1599px)"
-
-/** 画面がメディアクエリに合うか（サーバーで描くときと、描いたすぐあとは false） */
-function useMediaQuery(query: string) {
-  const [matches, setMatches] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    setMatches(mq.matches)
-    const onChange = () => setMatches(mq.matches)
-    mq.addEventListener("change", onChange)
-    return () => mq.removeEventListener("change", onChange)
-  }, [query])
-  return matches
-}
-
-/**
- * メニューをたたむか。たたむ・広げるは端末ごとに覚える。覚えたのが「広げる」でも、狭い画面で案件の枠を開いている間は自動でたたむ
- * （そのときに広げるボタンを押したら、枠を閉じるまで広げたまま）
- */
+/** メニューをたたむか（アイコンだけ）。押したときだけ変わり、端末ごとに覚える */
 function useSidebarCollapsed() {
-  const [stored, setStored] = useStoredState<boolean>("fit-sidebar-collapsed", false)
-  const caseOpen = !!(useLocation().search as { case?: string }).case
-  const narrow = useMediaQuery(AUTO_COLLAPSE_QUERY)
-  const auto = caseOpen && narrow
-  const [keepOpen, setKeepOpen] = useState(false)
-  useEffect(() => {
-    if (!auto) setKeepOpen(false)
-  }, [auto])
-  const collapsed = stored || (auto && !keepOpen)
-  const toggle = () => {
-    if (collapsed) {
-      setStored(false)
-      if (auto) setKeepOpen(true)
-    } else {
-      setStored(true)
-      setKeepOpen(false)
-    }
-  }
-  return { collapsed, toggle }
+  const [collapsed, setCollapsed] = useStoredState<boolean>("fit-sidebar-collapsed", false)
+  return { collapsed, toggle: () => setCollapsed(!collapsed) }
 }
 
 export function FitSidebar({ counts }: { counts: Record<FitView, number> }) {
