@@ -127,12 +127,5 @@ export function compareWeekly(current: { id: string; values: WeeklyValues }[], p
   })
 }
 
-/** 今の行と前回の記録が同じか（手続も値も）。同じなら出しても記録を足さず、前回の案件表を出し直す（2回押しても前回と比べた表が消えない） */
-export function sameRecord(current: Record<string, WeeklyValues>, previous: Record<string, WeeklyValues> | null): boolean {
-  if (previous === null) return false
-  const ids = Object.keys(current)
-  return ids.length === Object.keys(previous).length && ids.every((id) => previous[id] !== undefined && sameValues(previous[id], current[id]!))
-}
-
 /** 「前回からの変更」のシートに出す行（足した行と、どこかのセルが変わった行） */
 export const isUpdated = (r: WeeklyRow) => r.added || r.changed.some(Boolean)

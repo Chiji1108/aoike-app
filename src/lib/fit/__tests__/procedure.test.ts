@@ -4,7 +4,7 @@ import { acceptedOnOf, bookNumber, looksLikeCommonId, procedureStatus, type Stat
 import { DEFAULT_SETTINGS, feeFor as feeIn, fiscalYearOf, withDefaults } from "../settings"
 
 const feeFor = (kind: Parameters<typeof feeIn>[0], acceptedOn: string) => feeIn(kind, acceptedOn, DEFAULT_SETTINGS.feeTables)
-import { compareWeekly, isUpdated, sameRecord, weeklyStatus, weeklyTargets, weeklyValues, type WeeklySource } from "../weekly"
+import { compareWeekly, isUpdated, weeklyStatus, weeklyTargets, weeklyValues, type WeeklySource } from "../weekly"
 
 const base: StatusInput = {
   receivedOn: "2026-11-02",
@@ -213,16 +213,5 @@ describe("週次の案件表", () => {
   test("初めて出すときは全部の行が足した行", () => {
     const rows = compareWeekly([{ id: "p1", values: weeklyValues(source()) }], null)
     expect(rows[0]!.added).toBe(true)
-  })
-
-  test("前回の記録と同じか（同じなら記録を足さずに前回の表を出す）", () => {
-    const v = weeklyValues(source())
-    const changed = weeklyValues(source({ applicationId: "A-2" }))
-    expect(sameRecord({ p1: v }, { p1: [...v] })).toBe(true)
-    expect(sameRecord({ p1: v }, null)).toBe(false)
-    expect(sameRecord({ p1: changed }, { p1: v })).toBe(false)
-    expect(sameRecord({ p1: v, p2: v }, { p1: v })).toBe(false)
-    expect(sameRecord({ p1: v }, { p1: v, p2: v })).toBe(false)
-    expect(sameRecord({ p2: v }, { p1: v })).toBe(false)
   })
 })

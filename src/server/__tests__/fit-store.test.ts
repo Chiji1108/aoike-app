@@ -25,7 +25,6 @@ import {
   deleteDefect,
   listChanges,
   setInvoice,
-  latestWeeklyReport,
   latestWeeklyRows,
   listProcedures,
   listWeeklyReports,
@@ -168,12 +167,10 @@ describe("週次の案件表の記録", () => {
   test("いちばん新しい記録と比べ、出し直すときはその1つ前の記録と比べる", async () => {
     const { db } = migratedFitDb()
     expect(await latestWeeklyRows(db)).toBeNull()
-    expect(await latestWeeklyReport(db)).toBeNull()
     const first = await saveWeeklyReport(db, { p1: ["a"] }, null)
     await new Promise((r) => setTimeout(r, 5))
     const second = await saveWeeklyReport(db, { p1: ["b"], p2: ["c"] }, { p1: ["a"] })
     expect(await latestWeeklyRows(db)).toEqual({ p1: ["b"], p2: ["c"] })
-    expect(await latestWeeklyReport(db)).toEqual({ id: second.id, createdAt: second.createdAt })
     expect((await listWeeklyReports(db)).map((r) => [r.id, r.count])).toEqual([
       [second.id, 2],
       [first.id, 1],

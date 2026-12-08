@@ -106,14 +106,16 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
   expect((updated.getCell(9).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC")
   expect((updated.getCell(1).fill as ExcelJS.FillPattern | undefined)?.fgColor).toBeUndefined()
 
-  // 同じ日に何も変えずにもう一度押すと、記録を足さずに同じ表（変わった印もそのまま）が出る（記録の数は、出したあとに読み直してから数える）
+  // 出し直しは「出した記録」の「もう一度出す」：記録は増えず、そのときと同じ表（変わった印もそのまま）が出る（記録の数は、出したあとに読み直してから数える）
   await expect(changedRow).toHaveCount(0)
-  const reports = await page.getByTestId("weekly-reports").locator("li").count()
-  const again = await downloadWeekly(page)
-  await expect(page.getByText("同じ案件表をもう一度出しました")).toBeVisible()
+  const reports = page.getByTestId("weekly-reports").locator("li")
+  const count = await reports.count()
+  const [download] = await Promise.all([page.waitForEvent("download"), reports.first().getByRole("button", { name: "もう一度出す" }).click()])
+  const again = new ExcelJS.Workbook()
+  await again.xlsx.readFile(await download.path())
   const same = findRow(again.getWorksheet("前回からの変更")!, commonId)!
   expect((same.getCell(9).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC")
-  await expect(page.getByTestId("weekly-reports").locator("li")).toHaveCount(reports)
+  await expect(reports).toHaveCount(count)
 })
 
 test("FIT: 認定通知書を保存するまで完了通知日を入れられない。同じ共通ID の案件は作れない", async ({ page }) => {

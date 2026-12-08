@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers"
 import { CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "@/lib/fit/types"
 import { EQUIPMENT_KINDS, MANUAL_CHECKS } from "@/lib/fit/checks"
 import { settingsSchema } from "@/lib/fit/settings"
-import { compareWeekly, sameRecord, weeklyTargets, weeklyValues } from "@/lib/fit/weekly"
+import { compareWeekly, weeklyTargets, weeklyValues } from "@/lib/fit/weekly"
 import { todayIso } from "@/lib/period"
 import { fitMiddleware } from "./fit-db"
 import * as store from "./fit-store"
@@ -191,39 +191,30 @@ export const weeklyPreviewFn = createServerFn({ method: "GET" })
     return { rows, hasPrevious: previous !== null, reports }
   })
 
-/** 前に出した案件表を、そのときと同じ印で（そのとき比べた1つ前の記録と比べる） */
-async function weeklyReport(db: store.Db, id: string) {
-  const report = await store.getWeeklyReport(db, id)
-  if (!report) return null
-  const all = Object.entries(report.rows).map(([id, values]) => ({ id, values }))
-  return { meta: report.meta, rows: compareWeekly(weeklyTargets(all, report.previous), report.previous) }
-}
-
-/**
- * 案件表を出して記録する（記録した行と、前回と比べた印を返す。Excel は画面で作る）。
- * 同じ日にもう一度押して、前回の記録から何も変わっていなければ、記録を足さずに前回の案件表をそのまま返す（reused）。
- * 2回押しても、前回と比べた印や終わった案件の行が消えないように。日が違えば、変わっていなくても新しい回として記録する
- */
+/** 案件表を出して記録する（記録した行と、前回と比べた印を返す。Excel は画面で作る） */
 export const exportWeeklyFn = createServerFn({ method: "POST" })
   .middleware([fitMiddleware])
   .handler(async ({ context }) => {
     const db = context.db
     const { all, previous, rows } = await currentWeekly(db)
-    const record = Object.fromEntries(all.map((r) => [r.id, r.values]))
-    const latest = await store.latestWeeklyReport(db)
-    if (latest && todayIso(new Date(latest.createdAt)) === todayIso() && sameRecord(record, previous)) {
-      const report = await weeklyReport(db, latest.id)
-      if (report) return { ...report, reused: true }
-    }
-    const meta = await store.saveWeeklyReport(db, record, previous)
-    return { meta, rows, reused: false }
+    const meta = await store.saveWeeklyReport(
+      db,
+      Object.fromEntries(all.map((r) => [r.id, r.values])),
+      previous,
+    )
+    return { meta, rows }
   })
 
 /** 前に出した案件表を、そのときと同じ印で出し直す */
 export const getWeeklyReportFn = createServerFn({ method: "GET" })
   .middleware([fitMiddleware])
   .validator(z.object({ id }))
-  .handler(({ data, context }) => weeklyReport(context.db, data.id))
+  .handler(async ({ data, context }) => {
+    const report = await store.getWeeklyReport(context.db, data.id)
+    if (!report) return null
+    const all = Object.entries(report.rows).map(([id, values]) => ({ id, values }))
+    return { meta: report.meta, rows: compareWeekly(weeklyTargets(all, report.previous), report.previous) }
+  })
 
 // ---- 書類のゴミ箱 ----
 
