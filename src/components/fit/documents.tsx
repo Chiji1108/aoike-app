@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react"
-import { CheckCircle2, Circle, Download, Loader2, RotateCcw, Trash2, Upload } from "lucide-react"
+import { useRef, useState } from "react"
+import { CheckCircle2, Download, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
 import { errorMessage } from "@/lib/errors"
 import { DOC_TYPES, DOC_TYPE_LABELS, MAX_DOC_BYTES, TRASH_DAYS, fileUrl, requiredDocs, trashExpiresAt, type DocType } from "@/lib/fit/documents"
 import { formatDate } from "@/lib/fit/procedure"
@@ -28,7 +27,7 @@ const dateOf = (ms: number) => formatDate(todayIso(new Date(ms)))
 
 /**
  * 手続の書類：申請に要る書類が届いたか（置くと「届いた」）と、置いた書類の版・ダウンロードの記録。
- * 同じ種類を置き直すと新しい版になり、前の版も残る
+ * 書類は種類の印を押して置く（申請に要る書類と、ほかの書類の2列）。同じ種類を置き直すと新しい版になり、前の版も残る
  */
 export function Documents({
   procedureId,
@@ -43,14 +42,12 @@ export function Documents({
   sharedOwnership: boolean
   files: FileView[]
   onChanged: () => void
-  /** 注意の「書類を置く」から来たときに選んでおく種類（n が変わるたびに選び直す） */
-  want?: { type: DocType; n: number }
+  /** 注意の「書類を置く」から来たときに目立たせる種類 */
+  want?: DocType
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const [docType, setDocType] = useState<DocType>("other")
-  useEffect(() => {
-    if (want) setDocType(want.type)
-  }, [want])
+  // 押した印の種類（ファイルを選ぶ画面から戻ったときに使う）
+  const docType = useRef<DocType>("other")
   const [uploading, setUploading] = useState(false)
   // 押したダウンロードを、読み直さずに回数と最後の日へ足す（記録はサーバーがダウンロードのときに残す）
   const [clicked, setClicked] = useState<Record<string, { n: number; at: number }>>({})
@@ -82,7 +79,7 @@ export function Documents({
   }
 
   function pick(t: DocType) {
-    setDocType(t)
+    docType.current = t
     input.current?.click()
   }
 
@@ -92,8 +89,9 @@ export function Documents({
     if (chosen.length === 0) return
     setUploading(true)
     try {
-      for (const f of chosen) await uploadDoc(procedureId, docType, f)
-      toast.success(`${DOC_TYPE_LABELS[docType]}を置きました`)
+      const t = docType.current
+      for (const f of chosen) await uploadDoc(procedureId, t, f)
+      toast.success(`${DOC_TYPE_LABELS[t]}を置きました`)
       onChanged()
     } catch (e) {
       toast.error(errorMessage(e))
@@ -104,44 +102,14 @@ export function Documents({
 
   return (
     <div className="grid gap-3" data-testid="fit-documents">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">書類</h4>
-        <div className="flex items-center gap-2">
-          <NativeSelect aria-label="置く書類の種類" value={docType} onChange={(e) => setDocType(e.target.value as DocType)} className="w-44 [&_select]:h-8" data-testid="doc-type">
-            {DOC_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {DOC_TYPE_LABELS[t]}
-              </option>
-            ))}
-          </NativeSelect>
-          <Button variant="outline" size="sm" onClick={() => input.current?.click()} disabled={uploading} data-testid="doc-upload">
-            {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
-            置く
-          </Button>
-          <input ref={input} type="file" multiple hidden onChange={(e) => void onFiles(e.target.files)} data-testid="doc-input" />
-        </div>
-      </div>
-
-      <ul className="flex flex-wrap gap-1.5" aria-label="申請に要る書類" data-testid="doc-checklist">
-        {required.map((t) => (
-          <li key={t}>
-            <button
-              type="button"
-              onClick={() => pick(t)}
-              className={cn(
-                "flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs",
-                has.has(t) ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" : "text-muted-foreground hover:bg-muted",
-              )}
-              title={has.has(t) ? "届いた（押すと新しい版を置く）" : "まだ届いていない（押すと置く）"}
-              data-testid="doc-check"
-              data-done={has.has(t) ? "1" : "0"}
-            >
-              {has.has(t) ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />}
-              {DOC_TYPE_LABELS[t]}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
+        書類
+        {uploading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label="置いています" />}
+        <span className="text-xs font-normal text-muted-foreground">種類を押してファイルを選ぶ</span>
+      </h4>
+      <input ref={input} type="file" multiple hidden onChange={(e) => void onFiles(e.target.files)} data-testid="doc-input" />
+      <DocChips label="申請に要る書類" types={required} has={has} want={want} disabled={uploading} onPick={pick} testId="doc-checklist" />
+      <DocChips label="ほかの書類" types={DOC_TYPES.filter((t) => !required.includes(t))} has={has} want={want} disabled={uploading} onPick={pick} testId="doc-others" />
 
       {byType.length > 0 && (
         <ul className="grid gap-1 text-sm" data-testid="doc-files">
@@ -193,6 +161,54 @@ export function Documents({
           </ul>
         </div>
       )}
+    </div>
+  )
+}
+
+/** 書類の種類の印。届いた種類は緑と印、まだの種類は「＋」（押すとその種類でファイルを選ぶ） */
+function DocChips({
+  label,
+  types,
+  has,
+  want,
+  disabled,
+  onPick,
+  testId,
+}: {
+  label: string
+  types: readonly DocType[]
+  has: ReadonlySet<DocType>
+  want?: DocType
+  disabled: boolean
+  onPick: (t: DocType) => void
+  testId: string
+}) {
+  return (
+    <div className="grid gap-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <ul className="flex flex-wrap gap-1.5" aria-label={label} data-testid={testId}>
+        {types.map((t) => (
+          <li key={t}>
+            <button
+              type="button"
+              onClick={() => onPick(t)}
+              disabled={disabled}
+              className={cn(
+                "flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
+                has.has(t) ? "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" : "border-dashed text-foreground hover:border-solid hover:bg-muted",
+                want === t && !has.has(t) && "ring-2 ring-ring",
+              )}
+              title={has.has(t) ? `${DOC_TYPE_LABELS[t]}：届いた（押すと新しい版を置く）` : `${DOC_TYPE_LABELS[t]}を置く`}
+              data-testid="doc-check"
+              data-type={t}
+              data-done={has.has(t) ? "1" : "0"}
+            >
+              {has.has(t) ? <CheckCircle2 className="size-3.5" /> : <Plus className="size-3.5" />}
+              {DOC_TYPE_LABELS[t]}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

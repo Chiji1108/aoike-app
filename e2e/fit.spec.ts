@@ -208,8 +208,9 @@ test("FIT: 書類を置くと書類チェックが「届いた」になり、置
   await expect(poa).toHaveAttribute("data-done", "0")
 
   const put = async (docType: string, name: string) => {
-    await docs.getByTestId("doc-type").selectOption(docType)
-    await docs.getByTestId("doc-input").setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${name}`) })
+    // 種類の印を押すと、その種類でファイルを選ぶ画面が開く
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), docs.locator(`[data-type=${docType}]`).click()])
+    await chooser.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${name}`) })
     await expect(page.getByText("置きました").last()).toBeVisible()
   }
   await put("poa", "委任状.pdf")

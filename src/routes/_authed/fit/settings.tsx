@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { createFileRoute, useRouter } from "@tanstack/react-router"
+import { createFileRoute, useBlocker, useRouter } from "@tanstack/react-router"
 import { Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
@@ -57,6 +57,10 @@ function SettingsPage() {
   const settings = Route.useLoaderData()
   const router = useRouter()
   const [draft, setDraft] = useState(() => toDraft(settings))
+  // 保存した値。これと違ううちに離れようとしたら聞く（報酬表の変更が黙って消えないように）
+  const [saved, setSaved] = useState(draft)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  useBlocker({ shouldBlockFn: () => dirty && !window.confirm("保存していない変更があります。保存せずに離れますか？"), enableBeforeUnload: () => dirty })
   const [saving, setSaving] = useState(false)
 
   async function save(e: React.FormEvent) {
@@ -64,6 +68,7 @@ function SettingsPage() {
     setSaving(true)
     try {
       await saveSettingsFn({ data: fromDraft(draft) })
+      setSaved(draft)
       toast.success("設定を保存しました")
       await router.invalidate()
     } catch (err) {
@@ -211,7 +216,13 @@ function SettingsPage() {
           </div>
         </section>
 
-        <div className="flex justify-end">
+        {/* 保存は画面の下に貼りつけ、どこまでスクロールしても押せる */}
+        <div className="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 border-t bg-background/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+          {dirty && (
+            <span className="text-sm text-muted-foreground" data-testid="settings-dirty">
+              保存していない変更があります
+            </span>
+          )}
           <Button type="submit" size="lg" disabled={saving} data-testid="settings-save">
             {saving && <Loader2 className="animate-spin" />}
             保存
