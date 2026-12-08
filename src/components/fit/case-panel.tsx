@@ -21,6 +21,7 @@ import type { Alert } from "@/lib/fit/alerts"
 import { alertFix, nextStep, progressSteps } from "@/lib/fit/next-step"
 import { bookNumber, formatDate, formatYen, statusOf } from "@/lib/fit/procedure"
 import type { Equipment } from "@/lib/fit/checks"
+import type { DocType } from "@/lib/fit/documents"
 import { todayIso } from "@/lib/period"
 import { APPROVAL_KINDS, CLOSE_REASON_LABELS, PROCEDURE_KIND_LABELS, SITE_ADDRESS_KIND_LABELS, type ProcedureKind } from "@/lib/fit/types"
 import { cn } from "@/lib/utils"
@@ -183,10 +184,10 @@ function ProcedureCard({
   // 注意から、カードの中の書類・不備の欄へ動く
   const documentsRef = useRef<HTMLDivElement>(null)
   const defectsRef = useRef<HTMLDivElement>(null)
-  const [wantDoc, setWantDoc] = useState<{ type: "approval_notice"; n: number }>()
+  const [wantDoc, setWantDoc] = useState<DocType>()
   const scrollTo = (target: "documents" | "defects") => {
-    // 書類へ動くのは認定通知書が無いときだけなので、種類も選んでおく
-    if (target === "documents") setWantDoc((w) => ({ type: "approval_notice", n: (w?.n ?? 0) + 1 }))
+    // 書類へ動くのは認定通知書が無いときだけなので、その印を目立たせる
+    if (target === "documents") setWantDoc("approval_notice")
     ;(target === "documents" ? documentsRef : defectsRef).current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
   const today = todayIso()
