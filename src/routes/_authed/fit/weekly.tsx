@@ -63,7 +63,7 @@ function WeeklyPage() {
     <FitPage>
       <PageHeader
         title="週次の案件表"
-        description="SHARP に渡す案件表（1行＝1手続）。「全件」（進んでいる案件）と「前回からの変更」の2シートで、足した行は青、前回から変わったセルは黄色になります。完了通知を送った・中止・取下げの案件は、その回だけ載せて次の回から外します。"
+        description="SHARP に渡す案件表（1行＝1手続）。「全件」（進んでいる案件）と「前回からの変更」の2シートで、足した行は青、前回から変わったセルは黄色になります。完了通知を送った・中止・取下げの案件は、その回だけ載せて次の回から外します。「案件表を出す」は押すたびに新しい回として記録するので、前に出した表を出し直すときは、下の「出した記録」の「もう一度出す」を使ってください。"
         actions={
           <Button size="lg" className="h-10 px-4" onClick={exportNow} disabled={busy !== null || rows.length === 0} data-testid="weekly-export">
             {busy === "export" ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}

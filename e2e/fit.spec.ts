@@ -36,7 +36,7 @@ async function downloadWeekly(page: Page) {
 const findRow = (ws: ExcelJS.Worksheet, commonId: string) => {
   let found: ExcelJS.Row | undefined
   ws.eachRow((r) => {
-    if (r.getCell(2).value === commonId) found = r
+    if (r.getCell(4).value === commonId) found = r
   })
   return found
 }
@@ -71,13 +71,13 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
   await expect(row).toContainText("委任状の押印漏れ")
   await expect(row.getByTestId("fit-status")).toHaveText("受任・準備中")
 
-  // 週次の案件表：出すと記録され、この行は「今週の変更」にも入る
+  // 週次の案件表：出すと記録され、この行は「前回からの変更」にも入る
   await open(page, "/fit/weekly")
   const first = await downloadWeekly(page)
-  expect(first.worksheets.map((w) => w.name)).toEqual(["全件", "今週の変更"])
-  const added = findRow(first.getWorksheet("今週の変更")!, commonId)!
-  expect(added.getCell(5).value).toBe(number)
-  expect(added.getCell(8).value).toBe("委任状の押印漏れ")
+  expect(first.worksheets.map((w) => w.name)).toEqual(["全件", "前回からの変更"])
+  const added = findRow(first.getWorksheet("前回からの変更")!, commonId)!
+  expect(added.getCell(3).value).toBe(number)
+  expect(added.getCell(14).value).toBe("委任状の押印漏れ")
   expect((added.getCell(1).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFDDEBF7")
   // 出したあとは、この行は前回から変わっていない
   await expect(page.getByTestId("weekly-row").filter({ hasText: commonId })).toHaveCount(0)
@@ -97,14 +97,25 @@ test("FIT: 申込を受け付けると番号が付き、委任状で受任・報
   await open(page, "/fit/weekly")
   const changedRow = page.getByTestId("weekly-row").filter({ hasText: commonId })
   await expect(changedRow).toHaveCount(1)
-  // 不備内容（8列目）・fit申請日（9列目）・申請ID（10列目）
-  await expect(changedRow.locator("td[data-changed]")).toHaveCount(3)
+  // 申請日（8列目）・申請ID（9列目）・不備内容（14列目）・現在状況（15列目。不備が解決して止まっていなくなった）
+  await expect(changedRow.locator("td[data-changed]")).toHaveCount(4)
   const second = await downloadWeekly(page)
-  const updated = findRow(second.getWorksheet("今週の変更")!, commonId)!
-  expect(updated.getCell(10).value).toBe(`A-${stamp}`)
-  expect(updated.getCell(9).value).toBeInstanceOf(Date)
-  expect((updated.getCell(10).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC")
+  const updated = findRow(second.getWorksheet("前回からの変更")!, commonId)!
+  expect(updated.getCell(9).value).toBe(`A-${stamp}`)
+  expect(updated.getCell(8).value).toBeInstanceOf(Date)
+  expect((updated.getCell(9).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC")
   expect((updated.getCell(1).fill as ExcelJS.FillPattern | undefined)?.fgColor).toBeUndefined()
+
+  // 出し直しは「出した記録」の「もう一度出す」：記録は増えず、そのときと同じ表（変わった印もそのまま）が出る（記録の数は、出したあとに読み直してから数える）
+  await expect(changedRow).toHaveCount(0)
+  const reports = page.getByTestId("weekly-reports").locator("li")
+  const count = await reports.count()
+  const [download] = await Promise.all([page.waitForEvent("download"), reports.first().getByRole("button", { name: "もう一度出す" }).click()])
+  const again = new ExcelJS.Workbook()
+  await again.xlsx.readFile(await download.path())
+  const same = findRow(again.getWorksheet("前回からの変更")!, commonId)!
+  expect((same.getCell(9).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC")
+  await expect(reports).toHaveCount(count)
 })
 
 test("FIT: 認定通知書を保存するまで完了通知日を入れられない。同じ共通ID の案件は作れない", async ({ page }) => {
