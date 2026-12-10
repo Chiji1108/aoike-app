@@ -20,6 +20,7 @@
     "icons": "tsx scripts/icons/make-icons.ts",
     "test": "vitest run",
     "make-fixtures": "tsx scripts/make-sample-messy.ts && tsx scripts/make-sample-no-address.ts && tsx scripts/make-sample-large.ts && tsx scripts/make-gyoshu-check-csv.ts",
+    "make-fit-samples": "tsx scripts/make-fit-samples.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

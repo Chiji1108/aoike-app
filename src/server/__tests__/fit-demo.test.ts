@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { requiredDocs } from "@/lib/fit/documents"
 import { isFinished, weeklyValues } from "@/lib/fit/weekly"
 import { DEMO_CASES, resetDemo } from "../fit-demo"
 import { addFile, createCase, listChanges, listFiles, listProcedures, weeklySources, type Bucket } from "../fit-store"
@@ -35,14 +36,38 @@ describe("お試し用のサンプル", () => {
     const { db } = migratedFitDb()
     const keys = new Set<string>()
     await resetDemo(db, bucket(keys), "2026-12-06", by)
+    const samples = keys.size
     const [procedure] = await listProcedures(db)
     await addFile(db, bucket(keys), procedure!.id, { docType: "approval_notice", name: "見本.pdf", contentType: "application/pdf", body: new Uint8Array(1), uploadedBy: by.id })
-    expect(keys.size).toBe(1)
+    expect(keys.size).toBe(samples + 1)
 
     await resetDemo(db, bucket(keys), "2026-12-06", by)
 
-    expect(keys.size).toBe(0)
+    expect(keys.size).toBe(samples)
     expect(await listFiles(db, [procedure!.id])).toEqual([])
+  })
+
+  test("進み具合に合う見本の書類が置いてある", async () => {
+    const { db } = migratedFitDb()
+    const bodies: Uint8Array[] = []
+    await resetDemo(db, { put: async (_key, body) => (bodies.push(body as Uint8Array), { size: 1 }), delete: async () => {} }, "2026-12-06", by)
+
+    // 中身は PDF（%PDF で始まる）
+    expect(bodies.every((b) => new TextDecoder().decode(b.slice(0, 4)) === "%PDF")).toBe(true)
+    const procedures = await listProcedures(db)
+    const files = await listFiles(db, procedures.map((p) => p.id))
+    expect(files).toHaveLength(bodies.length)
+    for (const p of procedures) {
+      const types = new Set(files.filter((f) => f.procedureId === p.id).map((f) => f.docType))
+      // 申請した手続には、申請に要る書類がそろっている
+      if (p.appliedOn) expect(requiredDocs(p.kind, false).filter((d) => !types.has(d))).toEqual([])
+      // 委任状が届いた日と、置いた委任状が合う
+      expect(types.has("poa")).toBe(p.poaReceivedOn !== null)
+      // 認定通知書を保存したことになっている手続には、通知書がある
+      expect(types.has("approval_notice")).toBe(p.noticeSaved)
+    }
+    // 差し替えた書類（前の版も残る）
+    expect(files.filter((f) => f.version === 2).map((f) => f.docType)).toEqual(["layout"])
   })
 
   test("SHARP 様が試せる形がそろっている（空の入力欄・不備・終わったもの）", async () => {

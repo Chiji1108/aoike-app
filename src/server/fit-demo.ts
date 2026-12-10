@@ -1,7 +1,9 @@
 import { addDays } from "@/lib/period"
+import { DOC_TYPE_LABELS, requiredDocs, type DocType } from "@/lib/fit/documents"
 import type { ProcedureKind } from "@/lib/fit/types"
 import { fitCases, fitChanges, fitDefects, fitEquipment, fitFileDownloads, fitFiles, fitProcedures, fitWeeklyReports } from "@/db/fit-schema"
-import { addDefect, addProcedure, createCase, updateProcedure, type Actor, type Bucket, type CaseInput, type Db, type DefectInput, type ProcedurePatch } from "./fit-store"
+import { addDefect, addFile, addProcedure, createCase, updateProcedure, type Actor, type Bucket, type CaseInput, type Db, type DefectInput, type ProcedurePatch } from "./fit-store"
+import { loadSampleDoc } from "./fit-samples"
 
 /**
  * 本番で使い始めるまで見る、お試し用の D1（FIT_DEMO_DB）のサンプル。名前・番号はすべて架空。
@@ -15,18 +17,25 @@ type DemoProcedure = {
   /** 受付日から何日目に何を入れたか（日付の項目は受付日からの日数で書く） */
   dates?: Partial<Record<"poaReceivedOn" | "appliedOn" | "approvedOn" | "completedOn", number>>
   patch?: Omit<ProcedurePatch, "poaReceivedOn" | "appliedOn" | "approvedOn" | "completedOn">
+  /** 置いてある書類（見本の PDF）。認定通知書を置くと「保存した」になる */
+  docs?: readonly DocType[]
+  /** 差し替えがあった書類（2つ目の版を置く） */
+  replacedDocs?: readonly DocType[]
   defect?: Pick<DefectInput, "kind" | "content" | "requestedTo">
 }
 
 type DemoCase = { case: Pick<CaseInput, "name" | "kana"> & Partial<CaseInput>; procedures: DemoProcedure[] }
 
+/** 申請した新規の手続に置いてある書類 */
+const APPLIED_DOCS: readonly DocType[] = [...requiredDocs("new", false), "application_copy"]
+
 export const DEMO_CASES: readonly DemoCase[] = [
   // 申込書だけ届いた（委任状待ち）。共通ID・ビルダー名が空なので、SHARP 様が入れられる
-  { case: { name: "見本 一郎", kana: "ミホン イチロウ" }, procedures: [{ kind: "new", daysAgo: 3 }] },
+  { case: { name: "見本 一郎", kana: "ミホン イチロウ" }, procedures: [{ kind: "new", daysAgo: 3, docs: ["application_form", "building_cert", "layout", "grid_contract"] }] },
   // 受任して申請した。事業者ID・設備ID が空
   {
     case: { name: "見本 花子", kana: "ミホン ハナコ", commonId: "9000002", builder: "見本ホーム" },
-    procedures: [{ kind: "new", daysAgo: 20, dates: { poaReceivedOn: 4, appliedOn: 9 }, patch: { applicationId: "A9000002" } }],
+    procedures: [{ kind: "new", daysAgo: 20, dates: { poaReceivedOn: 4, appliedOn: 9 }, patch: { applicationId: "A9000002" }, docs: APPLIED_DOCS }],
   },
   // 認定された（完了通知はまだ）
   {
@@ -36,7 +45,8 @@ export const DEMO_CASES: readonly DemoCase[] = [
         kind: "new",
         daysAgo: 60,
         dates: { poaReceivedOn: 2, appliedOn: 8, approvedOn: 50 },
-        patch: { applicationId: "A9000003", businessId: "B9000003", facilityId: "F9000003", noticeSaved: true },
+        patch: { applicationId: "A9000003", businessId: "B9000003", facilityId: "F9000003" },
+        docs: [...APPLIED_DOCS, "approval_notice"],
       },
     ],
   },
@@ -49,6 +59,8 @@ export const DEMO_CASES: readonly DemoCase[] = [
         daysAgo: 30,
         dates: { poaReceivedOn: 3, appliedOn: 10 },
         patch: { applicationId: "A9000004" },
+        docs: ["poa", "seal_cert", "layout"],
+        replacedDocs: ["layout"],
         defect: { kind: "after", content: "（見本）図面の型式が申込書と違う", requestedTo: "builder" },
       },
     ],
@@ -61,7 +73,8 @@ export const DEMO_CASES: readonly DemoCase[] = [
         kind: "new",
         daysAgo: 120,
         dates: { poaReceivedOn: 1, appliedOn: 7, approvedOn: 70, completedOn: 75 },
-        patch: { applicationId: "A9000005", businessId: "B9000005", facilityId: "F9000005", noticeSaved: true },
+        patch: { applicationId: "A9000005", businessId: "B9000005", facilityId: "F9000005" },
+        docs: [...APPLIED_DOCS, "approval_notice"],
       },
     ],
   },
@@ -73,9 +86,10 @@ export const DEMO_CASES: readonly DemoCase[] = [
         kind: "new",
         daysAgo: 200,
         dates: { poaReceivedOn: 1, appliedOn: 5, approvedOn: 60, completedOn: 64 },
-        patch: { applicationId: "A9000006", businessId: "B9000006", facilityId: "F9000006", noticeSaved: true },
+        patch: { applicationId: "A9000006", businessId: "B9000006", facilityId: "F9000006" },
+        docs: [...APPLIED_DOCS, "approval_notice"],
       },
-      { kind: "post_change", daysAgo: 6, dates: { poaReceivedOn: 1 } },
+      { kind: "post_change", daysAgo: 6, dates: { poaReceivedOn: 1 }, docs: ["poa", "seal_cert"] },
     ],
   },
 ]
@@ -98,6 +112,14 @@ const blankCase: CaseInput = {
   sharedOwnership: false,
   note: "",
 }
+
+/** 手続に見本の書類を置く（種類ごとに1つ。待つ時間を短くするため同時に置く） */
+const putSampleDocs = (db: Db, bucket: Bucket, procedureId: string, docs: readonly DocType[], by: Actor) =>
+  Promise.all(
+    docs.map(async (docType) =>
+      addFile(db, bucket, procedureId, { docType, name: `${DOC_TYPE_LABELS[docType]}（見本）.pdf`, contentType: "application/pdf", body: await loadSampleDoc(docType), uploadedBy: by.id }),
+    ),
+  )
 
 /** お試し用の D1 と、置いた書類（R2）を空にして、サンプルを入れ直す（受付日は today からの日数で決める）。設定（報酬表）は残す */
 export async function resetDemo(db: Db, bucket: Bucket, today: string, by: Actor) {
@@ -128,6 +150,9 @@ export async function resetDemo(db: Db, bucket: Bucket, today: string, by: Actor
       caseIds.set(c, created.caseId)
       id = created.procedureId
     }
+    // 認定通知書が無いと完了通知日を入れられないので、書類を先に置く
+    await putSampleDocs(db, bucket, id, p.docs ?? [], by)
+    await putSampleDocs(db, bucket, id, p.replacedDocs ?? [], by)
     const dates = Object.fromEntries(Object.entries(p.dates ?? {}).map(([field, days]) => [field, addDays(receivedOn, days)]))
     if (p.patch || p.dates) await updateProcedure(db, id, { ...p.patch, ...dates }, by)
     if (p.defect) await addDefect(db, id, { ...p.defect, receivedOn: addDays(today, -2), dueOn: null, resolvedOn: null }, by)
