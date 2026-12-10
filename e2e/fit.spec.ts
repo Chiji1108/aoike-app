@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test"
 import { expect, test } from "./fake-ai"
 import { sealExpiryOf } from "../src/lib/fit/alerts"
 import { addMonths, daysBetween } from "../src/lib/period"
-import { open } from "./helpers"
+import { open, reload } from "./helpers"
 
 /** 申込を受け付け、案件の枠（表の右）が開くまで待つ。共通ID・氏名は毎回違うもの（前の実行がローカルの D1 に残っていても混ざらない） */
 async function receive(page: Page, { commonId, name, receivedOn = "2026-11-02" }: { commonId: string; name: string; receivedOn?: string }) {
@@ -122,12 +122,13 @@ test("FIT: 認定通知書を保存するまで完了通知日を入れられな
   const stamp = Date.now()
   const commonId = `CP${stamp}`
   await receive(page, { commonId, name: `見本 花子${stamp}` })
-  await editProcedure(page, async (p) => {
+  const fillDates = async (p: Page) => {
     await p.getByTestId("proc-poa").fill("2026-11-05")
     await p.getByTestId("proc-applied").fill("2026-11-10")
     await p.getByTestId("proc-approved").fill("2026-12-01")
     await p.getByTestId("proc-completed").fill("2026-12-02")
-  })
+  }
+  await editProcedure(page, fillDates)
   await expect(page.getByText("認定通知書を書類に置いてから")).toBeVisible()
   // 認定通知書を置くと「保存済み」になり、完了通知日を入れられる（手で印を付ける欄は無い）
   await page.keyboard.press("Escape")
@@ -135,9 +136,8 @@ test("FIT: 認定通知書を保存するまで完了通知日を入れられな
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), docs.locator("[data-type=approval_notice]").click()])
   await chooser.setFiles({ name: "認定通知書.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 notice") })
   await expect(page.getByTestId("fit-procedure")).toContainText("保存済み")
-  await editProcedure(page, async (p) => {
-    await p.getByTestId("proc-completed").fill("2026-12-02")
-  })
+  // 保存できなかった日付は残っていないので、全部入れ直す（委任状が無いと報酬額が空のまま残り、その月の請求書番号を入れられなくなる）
+  await editProcedure(page, fillDates)
   await expect(page.getByTestId("fit-case-panel").getByTestId("fit-status")).toHaveText("完了通知済")
 
   await open(page, "/fit")
@@ -266,6 +266,9 @@ test("FIT: パネルとパワコンから出力を求めて案件に入れると
   await expect(checks.locator('[data-id="facilityName"]')).toHaveAttribute("data-state", "ok")
   await expect(checks.locator('[data-id="outputCalc"]')).toHaveAttribute("data-state", "na")
 
+  // 設備は「案件・設備」のタブ、整合性チェックは「手続」のタブ
+  const proceduresTab = page.getByRole("tab", { name: /^手続/ })
+  await page.getByTestId("fit-case-tab").click()
   const eq = page.getByTestId("fit-equipment")
   await eq.getByTestId("equip-watts").nth(0).fill("265")
   await eq.getByTestId("equip-count").nth(0).fill("12")
@@ -273,13 +276,15 @@ test("FIT: パネルとパワコンから出力を求めて案件に入れると
   await expect(eq.getByTestId("equip-total")).toContainText("パネル 3,180W・パワコン 3,000W → 出力 3.0kW")
   await eq.getByTestId("equip-use-output").click()
   await expect(page.getByText("出力を 3.0kW にしました")).toBeVisible()
-  await expect(checks.locator('[data-id="outputCalc"]')).toHaveAttribute("data-state", "ok")
   await expect(page.getByText("3 kW")).toBeVisible()
+  await proceduresTab.click()
+  await expect(checks.locator('[data-id="outputCalc"]')).toHaveAttribute("data-state", "ok")
 
   await checks.getByTestId("check-names").click()
   await expect(checks).toContainText("見比べ 1/5")
-  await page.reload()
+  await reload(page)
   await expect(page.getByTestId("fit-checks").getByTestId("check-names")).toHaveAttribute("data-checked", "")
+  await page.getByTestId("fit-case-tab").click()
   await expect(page.getByTestId("fit-equipment").getByTestId("equip-watts").nth(0)).toHaveValue("265")
 })
 
