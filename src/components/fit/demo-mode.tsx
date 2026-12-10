@@ -30,14 +30,16 @@ export function FitDemoMenuItems() {
   const reset = async () => {
     if (!window.confirm("お試し用のデータを消して、サンプルを入れ直します。SHARP 様が入れた値も消えます。よろしいですか？")) return
     setBusy(true)
+    // 押すとメニューが閉じるので、入れ直している間は画面の隅に出しておく
+    const id = toast.loading("サンプルを入れ直しています…")
     try {
       await resetFitDemoFn()
       // 開いていた案件は消えたので、トップへ
       await navigate({ to: "/fit" })
       await router.invalidate()
-      toast.success("サンプルを入れ直しました")
+      toast.success("サンプルを入れ直しました", { id })
     } catch (e) {
-      toast.error(errorMessage(e))
+      toast.error(errorMessage(e), { id })
     } finally {
       setBusy(false)
     }

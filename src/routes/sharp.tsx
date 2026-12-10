@@ -281,12 +281,13 @@ function DemoMenu() {
   const reset = async () => {
     if (!window.confirm("お試し用のデータを消して、サンプルを入れ直します。SHARP 様が入れた値も消えます。よろしいですか？")) return
     setBusy(true)
+    const id = toast.loading("サンプルを入れ直しています…")
     try {
       await resetFitDemoFn()
       await router.invalidate()
-      toast.success("サンプルを入れ直しました")
+      toast.success("サンプルを入れ直しました", { id })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "入れ直せませんでした")
+      toast.error(e instanceof Error ? e.message : "入れ直せませんでした", { id })
     } finally {
       setBusy(false)
     }

@@ -140,6 +140,7 @@ export async function resetDemo(db: Db, bucket: Bucket, today: string, by: Actor
   // 本物と同じく、受け付けた順に番号が付くよう、古い手続から入れる
   const steps = DEMO_CASES.flatMap((demo, c) => demo.procedures.map((p) => ({ c, p }))).sort((a, b) => b.p.daysAgo - a.p.daysAgo)
   const caseIds = new Map<number, string>()
+  const procedures: { id: string; receivedOn: string; p: DemoProcedure }[] = []
   for (const { c, p } of steps) {
     const receivedOn = addDays(today, -p.daysAgo)
     const caseId = caseIds.get(c)
@@ -150,11 +151,17 @@ export async function resetDemo(db: Db, bucket: Bucket, today: string, by: Actor
       caseIds.set(c, created.caseId)
       id = created.procedureId
     }
-    // 認定通知書が無いと完了通知日を入れられないので、書類を先に置く
-    await putSampleDocs(db, bucket, id, p.docs ?? [], by)
-    await putSampleDocs(db, bucket, id, p.replacedDocs ?? [], by)
-    const dates = Object.fromEntries(Object.entries(p.dates ?? {}).map(([field, days]) => [field, addDays(receivedOn, days)]))
-    if (p.patch || p.dates) await updateProcedure(db, id, { ...p.patch, ...dates }, by)
-    if (p.defect) await addDefect(db, id, { ...p.defect, receivedOn: addDays(today, -2), dueOn: null, resolvedOn: null }, by)
+    procedures.push({ id, receivedOn, p })
   }
+  // 番号が付いたら、残りは手続ごとに同時に入れる（R2 に1つ置くのに時間がかかり、順に置くと本番で15秒かかる）
+  await Promise.all(
+    procedures.map(async ({ id, receivedOn, p }) => {
+      // 認定通知書が無いと完了通知日を入れられないので、書類を先に置く
+      await putSampleDocs(db, bucket, id, p.docs ?? [], by)
+      await putSampleDocs(db, bucket, id, p.replacedDocs ?? [], by)
+      const dates = Object.fromEntries(Object.entries(p.dates ?? {}).map(([field, days]) => [field, addDays(receivedOn, days)]))
+      if (p.patch || p.dates) await updateProcedure(db, id, { ...p.patch, ...dates }, by)
+      if (p.defect) await addDefect(db, id, { ...p.defect, receivedOn: addDays(today, -2), dueOn: null, resolvedOn: null }, by)
+    }),
+  )
 }
