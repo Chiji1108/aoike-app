@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
-import { getSharpFitDb, sharpUsesDemo } from "@/db"
+import { fitUsesDemo, getFitDb } from "@/db"
 import { SHARP_CELLS, SHARP_WRITABLE } from "@/lib/fit/sharp"
 import { isFinished, weeklyValues } from "@/lib/fit/weekly"
 import { sharpMiddleware } from "./middleware"
@@ -9,7 +9,7 @@ import * as store from "./fit-store"
 /**
  * SHARP 用の画面のサーバー関数。返すのは週次の案件表と同じ15列の値だけ（ほかの項目は画面に送らない）。
  * SHARP 用アカウントと、見え方を確かめる事務所アカウントが使える。
- * 読み書きする D1 は SHARP_DATA で決まる（"demo" のあいだは、お試し用の D1。本物の事件簿には入らない）
+ * 読み書きする D1 は事務所の画面と同じ（FIT_DATA で決まる。"demo" のあいだは、お試し用の D1）
  */
 
 const actor = (context: { session: { user: { id: string; name: string } } }): store.Actor => ({ id: context.session.user.id, name: context.session.user.name })
@@ -18,11 +18,11 @@ const actor = (context: { session: { user: { id: string; name: string } } }): st
 export const listSharpRowsFn = createServerFn({ method: "GET" })
   .middleware([sharpMiddleware])
   .handler(async () => {
-    const rows = store.weeklySources(await store.listProcedures(getSharpFitDb())).map((s) => {
+    const rows = store.weeklySources(await store.listProcedures(getFitDb())).map((s) => {
       const values = weeklyValues(s)
       return { id: s.id, values, finished: isFinished(values) }
     })
-    return { rows, demo: sharpUsesDemo() }
+    return { rows, demo: fitUsesDemo() }
   })
 
 /** SHARP が共通ID・ビルダー名・事業者ID・設備ID を入れる・直す・空にする。変更の履歴に残る */
@@ -36,7 +36,7 @@ export const saveSharpCellFn = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const db = getSharpFitDb()
+    const db = getFitDb()
     const cell = SHARP_CELLS[data.column]
     if (data.value.length > (cell.max ?? 100)) throw new Error(`${cell.max}文字以内で入力してください`)
     const procedure = await store.getProcedure(db, data.id)

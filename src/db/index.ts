@@ -22,25 +22,25 @@ export function getCsvDb() {
 
 export type CsvDb = ReturnType<typeof getCsvDb>
 
-/** FIT 申請の D1（案件・手続・不備・週次の案件表の記録） */
-export function getFitDb() {
+/** 本物の FIT 申請の D1（事件簿。案件・手続・不備・週次の案件表の記録） */
+export function getFitLiveDb() {
   return drizzle(env.FIT_DB, { schema: fitSchema })
 }
 
-export type FitDb = ReturnType<typeof getFitDb>
+export type FitDb = ReturnType<typeof getFitLiveDb>
 
-/** SHARP 様に試してもらう、お試し用の FIT の D1（架空のサンプルだけ。本物の事件簿とは別） */
+/** お試し用の FIT の D1（架空のサンプルだけ。本物の事件簿とは別） */
 export function getFitDemoDb() {
   return drizzle(env.FIT_DEMO_DB, { schema: fitSchema })
 }
 
-/** SHARP 用の画面が、お試し用の D1 を見ているか（wrangler.jsonc の vars の SHARP_DATA。"live" のときだけ本物） */
-export function sharpUsesDemo() {
-  const data: string = env.SHARP_DATA
+/** FIT の画面（事務所と SHARP 様）が、お試し用の D1 を見ているか（wrangler.jsonc の vars の FIT_DATA。"live" のときだけ本物） */
+export function fitUsesDemo() {
+  const data: string = env.FIT_DATA
   return data !== "live"
 }
 
-/** SHARP 用の画面が読み書きする FIT の D1 */
-export function getSharpFitDb() {
-  return sharpUsesDemo() ? getFitDemoDb() : getFitDb()
+/** FIT の画面（事務所と SHARP 様）が読み書きする D1 */
+export function getFitDb() {
+  return fitUsesDemo() ? getFitDemoDb() : getFitLiveDb()
 }

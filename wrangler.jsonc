@@ -46,10 +46,10 @@
 	"vars": {
 		"BETTER_AUTH_URL": "https://app.aoike.jp",
 		/**
-		 * SHARP 用の画面（/sharp）が見る FIT のデータ。"demo" はお試し用の D1（FIT_DEMO_DB。架空のサンプル）、
-		 * "live" は本物の D1（FIT_DB）。SHARP 様に本番で使ってもらうときに "live" にする
+		 * FIT の画面（事務所の /fit と SHARP 様の /sharp）が見るデータ。"demo" はお試し用の D1（FIT_DEMO_DB。架空のサンプル）、
+		 * "live" は本物の D1（FIT_DB）。本物の申込を受け始めるときに "live" にする（両方の画面が一緒に切り替わる）
 		 */
-		"SHARP_DATA": "demo"
+		"FIT_DATA": "demo"
 	},
 	/**
 	 * 認証（ユーザー・セッション）は全ツール共通の AUTH_DB、業務データはツールごとの D1 に分ける。
@@ -79,7 +79,7 @@
 			"database_id": "145568ed-9cf2-4e67-9ba5-efdada234804",
 			"migrations_dir": "drizzle/fit"
 		},
-		/** SHARP 様に試してもらう、お試し用の FIT の D1（FIT_DB と同じ形。架空のサンプルだけ） */
+		/** 本番で使い始めるまで見る、お試し用の FIT の D1（FIT_DB と同じ形。架空のサンプルだけ） */
 		{
 			"binding": "FIT_DEMO_DB",
 			"database_name": "aoike-fit-demo",

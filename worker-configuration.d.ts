@@ -9,7 +9,7 @@ interface __BaseEnv_Env {
 	CSV_DB: D1Database;
 	FIT_DB: D1Database;
 	FIT_DEMO_DB: D1Database;
-	SHARP_DATA: "demo";
+	FIT_DATA: "demo";
 	BETTER_AUTH_SECRET: string;
 	BETTER_AUTH_URL: string;
 	ANTHROPIC_API_KEY: string;

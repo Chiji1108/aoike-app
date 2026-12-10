@@ -4,7 +4,7 @@ import { fitCases, fitChanges, fitDefects, fitEquipment, fitFileDownloads, fitFi
 import { addDefect, addProcedure, createCase, updateProcedure, type Actor, type CaseInput, type Db, type DefectInput, type ProcedurePatch } from "./fit-store"
 
 /**
- * SHARP 様に試してもらうための、お試し用の D1（FIT_DEMO_DB）のサンプル。名前・番号はすべて架空。
+ * 本番で使い始めるまで見る、お試し用の D1（FIT_DEMO_DB）のサンプル。名前・番号はすべて架空。
  * 本物の事件簿（FIT_DB）には入れない（番号が進み、事件簿・請求・案件表に混ざるため）
  */
 
