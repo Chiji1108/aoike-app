@@ -153,7 +153,8 @@ D1 `aoike-fit`（`FIT_DB`、マイグレーションは `drizzle/fit/`）。日�
 - 全員が同じデータを見る（ログインごとの切り替えは無い）。事務所で直した値は SHARP 様の画面にも出て、その逆も同じ
 - **本物の申込を受け始める前に、`FIT_DATA` を `"live"` にしてデプロイする**。両方の画面が一緒に本物の D1 に切り替わり、お試しの帯とメニューは消える
 - サンプル（架空の「見本」の案件。`server/fit-demo.ts` の `DEMO_CASES`）は、事務所のアカウントで「サンプルを入れ直す」を押して入れる（`/fit` は右上のメニュー、`/sharp` は「…」）。お試し用の D1 を空にしてから入れ直すので、SHARP 様が入れた値も消える。受付日は今日からの日数で決まる
-- 書類も置ける。本物とは別の R2（FIT_DEMO_FILES・`aoike-fit-demo-files`）に入り、「サンプルを入れ直す」で消える。お試しでも、本物のお客様の書類は置かない。ゴミ箱の定時の処理は本物だけを見る
+- サンプルの手続には、進み具合に合わせて見本の書類（種類ごとに1枚の PDF。中身は架空で、どの案件も同じもの）も置く。PDF は `server/fit-samples/` にあり、`pnpm run make-fit-samples` で作り直す（入っている Chrome を使う）
+- 書類は自分でも置ける。本物とは別の R2（FIT_DEMO_FILES・`aoike-fit-demo-files`）に入り、「サンプルを入れ直す」で見本の書類だけに戻る。お試しでも、本物のお客様の書類は置かない。ゴミ箱の定時の処理は本物だけを見る
 - e2e を流すときは、`.dev.vars` に `FIT_DATA=live` を書く（ローカルの FIT_DB を見る）
 
 ## ディレクトリ構成（このツールのもの）
@@ -167,6 +168,7 @@ src/
   server/fit-fns.ts             サーバー関数（Zod で入力を確かめる、要ログイン）
   server/sharp-fns.ts           SHARP 様用の画面のサーバー関数
   server/fit-demo.ts            お試し用のサンプル（FIT_DEMO_DB に入れる）
+  server/fit-samples.ts, fit-samples/  サンプルの手続に置く見本の書類（PDF）
   server/fit-db.ts              事務所の FIT のサーバー関数に D1 を渡す・サンプルの入れ直し
   server/fit-file-routes.ts     書類のアップロード・ダウンロード（routes/api/fit/）
   db/fit-schema.ts              Drizzle スキーマ
