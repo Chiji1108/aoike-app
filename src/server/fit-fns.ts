@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
-import { env } from "cloudflare:workers"
+import { getFitFiles } from "@/db"
 import { CLOSE_REASONS, DEFECT_KINDS, DEFECT_PARTIES, PROCEDURE_KINDS, SITE_ADDRESS_KINDS, SPECIAL_PAYERS } from "@/lib/fit/types"
 import { EQUIPMENT_KINDS, MANUAL_CHECKS } from "@/lib/fit/checks"
 import { settingsSchema } from "@/lib/fit/settings"
@@ -9,7 +9,7 @@ import { todayIso } from "@/lib/period"
 import { fitMiddleware } from "./fit-db"
 import * as store from "./fit-store"
 
-/** FIT 申請のサーバー関数（事務所アカウントでのログインが必要。入力は Zod で確かめる）。D1 は context.db（お試しを選んでいればお試し用。fit-db.ts） */
+/** FIT 申請のサーバー関数（事務所アカウントでのログインが必要。入力は Zod で確かめる）。D1 は context.db（FIT_DATA が "demo" のあいだはお試し用。db/index.ts） */
 
 const id = z.string().min(1).max(64)
 
@@ -245,5 +245,5 @@ export const purgeFilesFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.db
     const { retentionYears } = await store.getSettings(db)
-    return store.purgeFiles(db, env.FIT_FILES, data.ids, retentionYears, todayIso())
+    return store.purgeFiles(db, getFitFiles(), data.ids, retentionYears, todayIso())
   })

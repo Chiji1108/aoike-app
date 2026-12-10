@@ -164,7 +164,7 @@ export const fitWeeklyReports = sqliteTable("fit_weekly_reports", {
 })
 
 /**
- * 手続の書類（本体は R2 の FIT_FILES）。同じ種類を置き直すと版を1つ上げて足す（上書きはしない）。
+ * 手続の書類（本体は R2 の FIT_FILES。お試し中は FIT_DEMO_FILES）。同じ種類を置き直すと版を1つ上げて足す（上書きはしない）。
  * 消すとゴミ箱に入れ（deletedAt）、30日のうちは戻せる。30日たったもの・保存期間が過ぎて消したものは、R2 から消して purgedAt を入れ、記録は残す
  */
 export const fitFiles = sqliteTable(

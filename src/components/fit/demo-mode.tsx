@@ -15,7 +15,7 @@ export function FitDemoBanner() {
   return (
     <div className="no-print sticky top-[calc(3.5rem+1px)] z-20 flex shrink-0 items-center gap-x-3 bg-amber-400 px-4 py-1.5 text-sm font-medium text-amber-950 sm:px-6" role="status" data-testid="fit-demo-banner">
       <FlaskConical className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1">いまはお試し用です。載っている案件はすべて架空で、SHARP 様の画面と同じデータです。本物の申込は入れないでください</span>
+      <span className="min-w-0 flex-1">いまはお試し用です。載っている案件はすべて架空で、SHARP 様の画面と同じデータです。本物の申込や書類は入れないでください</span>
     </div>
   )
 }

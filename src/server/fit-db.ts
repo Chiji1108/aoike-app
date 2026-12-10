@@ -1,4 +1,5 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start"
+import { env } from "cloudflare:workers"
 import { fitUsesDemo, getFitDb, getFitDemoDb } from "@/db"
 import { todayIso } from "@/lib/period"
 import { resetDemo } from "./fit-demo"
@@ -14,7 +15,7 @@ export const getFitModeFn = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(() => ({ demo: fitUsesDemo() }))
 
-/** お試し用の D1 を空にして、サンプルを入れ直す（事務所アカウントだけ。本物の D1 には触らない。事務所と SHARP 様の画面のお試しは同じデータ） */
+/** お試し用の D1 と書類を空にして、サンプルを入れ直す（事務所アカウントだけ。本物の D1・書類には触らない。事務所と SHARP 様の画面のお試しは同じデータ） */
 export const resetFitDemoFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(({ context }) => resetDemo(getFitDemoDb(), todayIso(), { id: context.session.user.id, name: context.session.user.name }))
+  .handler(({ context }) => resetDemo(getFitDemoDb(), env.FIT_DEMO_FILES, todayIso(), { id: context.session.user.id, name: context.session.user.name }))

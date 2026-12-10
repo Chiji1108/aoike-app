@@ -46,8 +46,8 @@
 	"vars": {
 		"BETTER_AUTH_URL": "https://app.aoike.jp",
 		/**
-		 * FIT の画面（事務所の /fit と SHARP 様の /sharp）が見るデータ。"demo" はお試し用の D1（FIT_DEMO_DB。架空のサンプル）、
-		 * "live" は本物の D1（FIT_DB）。本物の申込を受け始めるときに "live" にする（両方の画面が一緒に切り替わる）
+		 * FIT の画面（事務所の /fit と SHARP 様の /sharp）が見るデータ。"demo" はお試し用の D1 と R2（FIT_DEMO_DB・FIT_DEMO_FILES。架空のサンプル）、
+		 * "live" は本物（FIT_DB・FIT_FILES）。本物の申込を受け始めるときに "live" にする（両方の画面が一緒に切り替わる）
 		 */
 		"FIT_DATA": "demo"
 	},
@@ -97,6 +97,11 @@
 		{
 			"binding": "FIT_FILES",
 			"bucket_name": "aoike-fit-files"
+		},
+		/** お試し用の FIT の書類（FIT_DEMO_DB と組。「サンプルを入れ直す」で空になる） */
+		{
+			"binding": "FIT_DEMO_FILES",
+			"bucket_name": "aoike-fit-demo-files"
 		}
 	],
 	/** 毎日 3:00（日本時間。cron は UTC）：FIT の書類のゴミ箱から30日たったものを消す（src/worker.ts の scheduled） */
