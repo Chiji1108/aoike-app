@@ -1,7 +1,7 @@
 import { addDays } from "@/lib/period"
 import type { ProcedureKind } from "@/lib/fit/types"
 import { fitCases, fitChanges, fitDefects, fitEquipment, fitFileDownloads, fitFiles, fitProcedures, fitWeeklyReports } from "@/db/fit-schema"
-import { addDefect, addProcedure, createCase, updateProcedure, type Actor, type CaseInput, type Db, type DefectInput, type ProcedurePatch } from "./fit-store"
+import { addDefect, addProcedure, createCase, updateProcedure, type Actor, type Bucket, type CaseInput, type Db, type DefectInput, type ProcedurePatch } from "./fit-store"
 
 /**
  * 本番で使い始めるまで見る、お試し用の D1（FIT_DEMO_DB）のサンプル。名前・番号はすべて架空。
@@ -99,8 +99,11 @@ const blankCase: CaseInput = {
   note: "",
 }
 
-/** お試し用の D1 を空にして、サンプルを入れ直す（受付日は today からの日数で決める）。設定（報酬表）は残す */
-export async function resetDemo(db: Db, today: string, by: Actor) {
+/** お試し用の D1 と、置いた書類（R2）を空にして、サンプルを入れ直す（受付日は today からの日数で決める）。設定（報酬表）は残す */
+export async function resetDemo(db: Db, bucket: Bucket, today: string, by: Actor) {
+  // 記録より先に R2 から消す（途中で失敗しても、もう一度入れ直せば消える）。R2 の delete は1000件まで
+  const files = await db.select({ r2Key: fitFiles.r2Key }).from(fitFiles)
+  for (let i = 0; i < files.length; i += 1000) await bucket.delete(files.slice(i, i + 1000).map((f) => f.r2Key))
   // 子から順に、1つの処理で消す（外部キー。途中で失敗しても半端に消えない）
   await db.batch([
     db.delete(fitFileDownloads),

@@ -4,6 +4,7 @@
 interface __BaseEnv_Env {
 	CSV_FILES: R2Bucket;
 	FIT_FILES: R2Bucket;
+	FIT_DEMO_FILES: R2Bucket;
 	AUTH_DB: D1Database;
 	KINTAI_DB: D1Database;
 	CSV_DB: D1Database;

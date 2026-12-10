@@ -44,3 +44,8 @@ export function fitUsesDemo() {
 export function getFitDb() {
   return fitUsesDemo() ? getFitDemoDb() : getFitLiveDb()
 }
+
+/** FIT の書類を置く R2（getFitDb と組。お試し用の書類は、お試し用のバケットに分ける） */
+export function getFitFiles() {
+  return fitUsesDemo() ? env.FIT_DEMO_FILES : env.FIT_FILES
+}

@@ -60,6 +60,8 @@ pnpm test                         # 単体テスト
 | `CSV_FILES` | R2 `aoike-kensetsu-csv-files` | 工事経歴書 CSV の案件のファイル・会話（公開アクセスなし） | — |
 | `FIT_DB` | D1 `aoike-fit` | FIT 申請（案件・手続・不備・書類の記録・週次の案件表の記録・設定） | `drizzle/fit/` |
 | `FIT_FILES` | R2 `aoike-fit-files` | FIT 申請の手続の書類（公開アクセスなし） | — |
+| `FIT_DEMO_DB` | D1 `aoike-fit-demo` | FIT 申請のお試し用（架空のサンプル。docs/fit.md） | `drizzle/fit/` |
+| `FIT_DEMO_FILES` | R2 `aoike-fit-demo-files` | お試し用の手続の書類（公開アクセスなし） | — |
 | `LOCATION_SEARCH` | Workflow `aoike-app-location-search` | 工事経歴書 CSV の工事場所の一括調査（`src/worker.ts` から出す） | — |
 
 ## 本番環境（Cloudflare）へのデプロイ
@@ -70,8 +72,10 @@ pnpm exec wrangler d1 create aoike-auth
 pnpm exec wrangler d1 create aoike-attendance
 pnpm exec wrangler d1 create aoike-kensetsu-csv
 pnpm exec wrangler d1 create aoike-fit
+pnpm exec wrangler d1 create aoike-fit-demo
 pnpm exec wrangler r2 bucket create aoike-kensetsu-csv-files
 pnpm exec wrangler r2 bucket create aoike-fit-files
+pnpm exec wrangler r2 bucket create aoike-fit-demo-files
 
 # 2. テーブル作成
 pnpm run db:migrate:remote
