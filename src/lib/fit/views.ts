@@ -4,9 +4,9 @@ import type { FitSettings } from "./settings"
 
 /**
  * 事務所の FIT の画面の「案件」の表の見方（左のメニュー）。1行＝1手続。
- * 毎日見る「対応が要る」（期限と注意のあるもの）をはじめに出し、進み具合・請求・終わったものの順に並べる
+ * はじめに出す「すべて」、毎日見る「対応が要る」（期限と注意のあるもの）、進み具合・請求・終わったものの順に並べる
  */
-export const FIT_VIEWS = ["todo", "open", "billing", "address", "done", "all"] as const
+export const FIT_VIEWS = ["all", "todo", "open", "billing", "address", "done"] as const
 export type FitView = (typeof FIT_VIEWS)[number]
 
 export const FIT_VIEW_LABELS: Record<FitView, string> = {
@@ -28,8 +28,8 @@ export const FIT_VIEW_HINTS: Record<FitView, string> = {
   all: "すべての手続です",
 }
 
-/** はじめに開く見方 */
-export const DEFAULT_FIT_VIEW: FitView = "todo"
+/** はじめに開く見方（探すのは開いている見方の中だけなので、どの手続も見つかる「すべて」から） */
+export const DEFAULT_FIT_VIEW: FitView = "all"
 
 const OPEN: ReadonlySet<ProcedureStatus> = new Set(PROCEDURE_STATUSES.filter((s) => s !== "notified" && s !== "invoiced" && s !== "closed"))
 

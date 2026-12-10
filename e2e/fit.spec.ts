@@ -178,8 +178,11 @@ test("FIT: 「対応が要る」に期限が近いもの（印鑑証明）が、
   })
   const number = (await page.getByTestId("fit-procedure-number").textContent())!
 
-  // はじめに開く「対応が要る」に、この手続の行が注意つきで出る
+  // はじめに開くのは「すべて」。左のメニューの「対応が要る」に、この手続の行が注意つきで出る
   await open(page, "/fit")
+  await expect(page.getByRole("heading", { name: "すべて" })).toBeVisible()
+  await page.getByTestId("fit-view-todo").click()
+  await expect(page.getByRole("heading", { name: "対応が要る" })).toBeVisible()
   const alert = page.getByTestId("fit-row").filter({ hasText: number })
   await expect(alert.getByTestId("fit-alert")).toHaveAttribute("data-kind", "seal")
   await expect(alert.getByTestId("fit-alert")).toHaveAttribute("data-level", "warn")
@@ -192,7 +195,8 @@ test("FIT: 「対応が要る」に期限が近いもの（印鑑証明）が、
   // 注意の日数を3日にすると出なくなる（途中で落ちても、ローカルの設定は元の14日に戻す）
   try {
     await saveSealWarnDays(page, "3")
-    await open(page, "/fit")
+    await open(page, "/fit?view=todo")
+    await expect(page.getByRole("heading", { name: "対応が要る" })).toBeVisible()
     await expect(page.getByTestId("fit-row").filter({ hasText: number })).toHaveCount(0)
   } finally {
     await saveSealWarnDays(page, "14")
