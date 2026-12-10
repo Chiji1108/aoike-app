@@ -1,3 +1,5 @@
 BETTER_AUTH_SECRET=change-me-to-a-random-string-at-least-32-chars
 BETTER_AUTH_URL=http://localhost:3210
 ANTHROPIC_API_KEY=
+# FIT の画面が見るデータ。live はローカルの FIT_DB（書類の確認と e2e に要る）。消すと、お試し用の D1 を見る
+FIT_DATA=live

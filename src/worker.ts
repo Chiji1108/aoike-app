@@ -1,5 +1,5 @@
 import handler from "@tanstack/react-start/server-entry"
-import { getFitDb } from "./db"
+import { getFitLiveDb } from "./db"
 import { emptyTrash } from "./server/fit-store"
 
 /**
@@ -12,7 +12,7 @@ export default {
   fetch: (request) => handler.fetch(request),
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(
-      emptyTrash(getFitDb(), env.FIT_FILES).then((n) => {
+      emptyTrash(getFitLiveDb(), env.FIT_FILES).then((n) => {
         if (n > 0) console.log(`FIT の書類のゴミ箱から ${n} 件を消しました`)
       }),
     )

@@ -137,7 +137,7 @@ Workers & Pages → aoike-app → 設定 → ビルド
 
 - Better Auth の Email & Password を使用。メールアドレスは `src/lib/constants.ts` の `ACCOUNTS` に役割ごとに固定し、ログイン画面ではパスワードのみ入力（SHARP 用は `/login?for=sharp`）
 - `disableSignUp: true` で公開登録を無効化。アカウントは `scripts/set-password.ts` で作成
-- ユーザーには役割（`role`）がある。事務所アカウント（`office`）と SHARP 用アカウント（`sharp`）。事務所のデータのサーバー関数・API は `office` でないと使えない。`sharp` は `/sharp`（FIT の案件表の15列）だけ。`SHARP_DATA` が `"demo"` のあいだは、お試し用の D1（FIT_DEMO_DB）を見る（`src/lib/constants.ts` の `USER_ROLES`、`src/server/middleware.ts`、docs/fit.md）
+- ユーザーには役割（`role`）がある。事務所アカウント（`office`）と SHARP 用アカウント（`sharp`）。事務所のデータのサーバー関数・API は `office` でないと使えない。`sharp` は `/sharp`（FIT の案件表の15列）だけ。`FIT_DATA` が `"demo"` のあいだは、`/fit` も `/sharp` もお試し用の D1（FIT_DEMO_DB）を見る（`src/lib/constants.ts` の `USER_ROLES`、`src/server/middleware.ts`、docs/fit.md）
 - パスワードハッシュは Workers の CPU 制限を考慮し、Web Crypto ネイティブの PBKDF2-SHA256（100,000回）を使用（`src/lib/password.ts`）
 - ログイン試行は D1 を使ったレート制限（1分間に5回まで）
 - サーバー関数は同一オリジンからの呼び出しのみ許可（`src/start.ts` の CSRF ミドルウェア）
