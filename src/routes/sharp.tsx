@@ -171,7 +171,7 @@ function SharpPage() {
           <p>セルを押して選び、もう一度押すか Enter で入力します。Enter で保存され、「保存しました」の知らせから元に戻せます。Delete で空にします。直した記録は青池事務所にも残ります。</p>
           <p>「青池 管理番号」「青池 受付日」「青池 受任日」は、青池事務所の番号と日付です。</p>
           <p>「状況」は、止まっているとき（不備・保留など）はその内容、そうでなければ日付から決まる進み具合です。</p>
-          <p>「Excel に出す」で、いま表に出ている手続（タブ・検索のとおり）を Excel のファイルにできます。Excel の「現在状況」は、止まっているときだけ入ります。</p>
+          <p>「Excel でダウンロード」で、いま表に出ている手続（タブ・検索のとおり）を Excel のファイルにできます。Excel の「現在状況」は、止まっているときだけ入ります。</p>
           {demo && <p className="text-sky-800 dark:text-sky-300">いまはお試し用です。載っている案件はすべて架空で、入れた値は本物の案件には入りません。自由にお試しください。</p>}
         </GridHelp>
         <div className="relative order-last w-full sm:order-none sm:ml-2 sm:w-72">
@@ -269,7 +269,7 @@ function ExportButton({ rows, demo }: { rows: Row["values"][]; demo: boolean }) 
       data-testid="sharp-export"
     >
       <Download />
-      Excel に出す
+      Excel でダウンロード
     </Button>
   )
 }
