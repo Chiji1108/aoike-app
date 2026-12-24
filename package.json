@@ -58,7 +58,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.70.2",
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@playwright/test": "^1.65.2",
     "@resvg/resvg-js": "^2.6.2",
     "@types/better-sqlite3": "^9.6.0",
